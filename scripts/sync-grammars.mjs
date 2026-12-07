@@ -9,6 +9,8 @@ export const GRAMMARS = [
   { pkg: 'tree-sitter-javascript', file: 'tree-sitter-javascript.wasm' },
   { pkg: 'tree-sitter-python', file: 'tree-sitter-python.wasm' },
   { pkg: 'tree-sitter-java', file: 'tree-sitter-java.wasm' },
+  { pkg: 'tree-sitter-typescript', file: 'tree-sitter-typescript.wasm' },
+  { pkg: 'tree-sitter-typescript', file: 'tree-sitter-tsx.wasm' },
 ];
 
 const root = new URL('../', import.meta.url);

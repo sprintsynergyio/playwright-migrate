@@ -1,6 +1,6 @@
 // Hand-built IR for fixtures/saucedemo/cases/login-locked-out.
 import type { MigrationFile } from '../../src/core/ir.js';
-import type { SourceFramework } from '../../src/core/types.js';
+import type { CaseFramework } from '../../src/core/types.js';
 import {
   action,
   css,
@@ -105,6 +105,6 @@ function java(): MigrationFile {
   };
 }
 
-export function loginLockedOutIr(): Record<SourceFramework, MigrationFile> {
+export function loginLockedOutIr(): Record<CaseFramework, MigrationFile> {
   return { 'cypress-js': cypress(), 'selenium-python': python(), 'selenium-java': java() };
 }

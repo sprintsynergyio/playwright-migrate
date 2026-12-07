@@ -51,10 +51,16 @@ describe('detectSource', () => {
     expect(d.reason).toBe('no supported framework detected');
   });
 
-  it('labels a .ts file with cy.get( as unknown with the v1 reason', () => {
+  it('labels a .ts file with cy.get( as cypress-ts', () => {
     const d = detectSource('login.cy.ts', 'cy.get(\'[data-test="username"]\');');
-    expect(d.framework).toBe('unknown');
-    expect(d.reason).toBe('Cypress TypeScript is not supported in v1');
+    expect(d.framework).toBe('cypress-ts');
+    expect(d.reason).toBe('uses cy.* commands in TypeScript');
+  });
+
+  it('labels a .js file that imports selenium-webdriver as selenium-js', () => {
+    const d = detectSource('login.test.js', "const { Builder } = require('selenium-webdriver');\n");
+    expect(d.framework).toBe('selenium-js');
+    expect(d.reason).toBe('imports selenium-webdriver');
   });
 
   it('labels a .md file as unknown', () => {

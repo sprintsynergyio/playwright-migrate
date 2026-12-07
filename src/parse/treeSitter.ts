@@ -5,13 +5,21 @@ import { Language, Parser } from 'web-tree-sitter';
 import type { Node, Tree } from 'web-tree-sitter';
 import type { SourceFramework } from '../core/types.js';
 
-export type GrammarName = 'javascript' | 'python' | 'java';
+export type GrammarName = 'javascript' | 'python' | 'java' | 'typescript' | 'tsx';
 
 export const GRAMMAR_FOR: Record<SourceFramework, GrammarName> = {
   'cypress-js': 'javascript',
+  'cypress-ts': 'typescript',
   'selenium-python': 'python',
   'selenium-java': 'java',
+  'selenium-js': 'javascript',
 };
+
+// A .tsx Cypress file needs the TSX grammar. Other files use the framework default.
+export function grammarFor(framework: SourceFramework, filePath: string): GrammarName {
+  if (framework === 'cypress-ts' && filePath.endsWith('.tsx')) return 'tsx';
+  return GRAMMAR_FOR[framework];
+}
 
 // grammars/ sits at the package root, two levels above both src/parse and dist/parse.
 export function grammarUrl(name: GrammarName): URL {
@@ -67,7 +75,7 @@ export async function parseSource(
   text: string,
 ): Promise<Tree> {
   // Parser.init() must finish before new Parser(); loadLanguage awaits it.
-  const language = await loadLanguage(GRAMMAR_FOR[framework]);
+  const language = await loadLanguage(grammarFor(framework, path));
   const parser = new Parser();
   try {
     parser.setLanguage(language);

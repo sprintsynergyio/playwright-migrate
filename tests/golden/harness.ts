@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getRule, isRuleId, type RuleId } from '../../src/core/rules.js';
 import type { FileStatus } from '../../src/core/status.js';
-import { SOURCE_FRAMEWORKS, type SourceFramework } from '../../src/core/types.js';
+import { CASE_FRAMEWORKS, SOURCE_FRAMEWORKS, type SourceFramework } from '../../src/core/types.js';
 
 const FILE_STATUSES: readonly FileStatus[] = ['converted', 'converted_with_warnings', 'blocked'];
 
@@ -49,11 +49,11 @@ function validateMeta(raw: unknown, caseDir: string): CaseMeta {
     fail(caseDir, '"sources" must be an object');
   }
   const keys = Object.keys(sources).sort();
-  const wanted = [...SOURCE_FRAMEWORKS].sort();
+  const wanted = [...CASE_FRAMEWORKS].sort();
   if (keys.length !== wanted.length || keys.some((k, i) => k !== wanted[i])) {
-    fail(caseDir, `"sources" keys must be exactly: ${SOURCE_FRAMEWORKS.join(', ')}`);
+    fail(caseDir, `"sources" keys must be exactly: ${CASE_FRAMEWORKS.join(', ')}`);
   }
-  for (const key of SOURCE_FRAMEWORKS) {
+  for (const key of CASE_FRAMEWORKS) {
     if (!isNonEmptyString((sources as Record<string, unknown>)[key])) {
       fail(caseDir, `"sources.${key}" must be a non-empty string`);
     }
@@ -193,6 +193,76 @@ export function listFlags(flagsDir: string = FLAGS_DIR): FlagCase[] {
   });
 }
 
+export type LanguageMeta = {
+  id: string;
+  title: string;
+  intent: string;
+  app: string;
+  framework: SourceFramework;
+  source: string;
+  expectCount: number;
+};
+
+export type LanguageCase = { id: string; dir: string; meta: LanguageMeta };
+
+const LANGUAGE_KEYS = ['app', 'expectCount', 'framework', 'id', 'intent', 'source', 'title'];
+
+function validateLanguageMeta(raw: unknown, dir: string): LanguageMeta {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    fail(dir, 'expected a JSON object');
+  }
+  const obj = raw as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  if (keys.join(',') !== LANGUAGE_KEYS.join(',')) {
+    fail(dir, `keys must be exactly: ${LANGUAGE_KEYS.join(', ')}`);
+  }
+  for (const field of ['id', 'title', 'intent', 'app', 'source'] as const) {
+    if (!isNonEmptyString(obj[field])) fail(dir, `"${field}" must be a non-empty string`);
+  }
+  if (obj.id !== path.basename(dir)) {
+    fail(dir, `"id" must match the folder name "${path.basename(dir)}"`);
+  }
+  if (!(SOURCE_FRAMEWORKS as readonly unknown[]).includes(obj.framework)) {
+    fail(dir, `"framework" must be one of: ${SOURCE_FRAMEWORKS.join(', ')}`);
+  }
+  const expectCount = obj.expectCount;
+  if (typeof expectCount !== 'number' || !Number.isInteger(expectCount) || expectCount <= 0) {
+    fail(dir, '"expectCount" must be a positive integer');
+  }
+  return obj as unknown as LanguageMeta;
+}
+
+export const LANGUAGES_DIR = path.join(FIXTURES_DIR, 'languages');
+
+/** Reads language fixtures (one source framework each), sorted by id. */
+export function listLanguages(dir: string = LANGUAGES_DIR): LanguageCase[] {
+  if (!existsSync(dir)) return [];
+  const names = readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort();
+  return names.map((name) => {
+    const caseDir = path.join(dir, name);
+    const metaPath = path.join(caseDir, 'case.json');
+    if (!existsSync(metaPath)) fail(caseDir, 'case.json is missing');
+    let raw: unknown;
+    try {
+      raw = JSON.parse(readFileSync(metaPath, 'utf8'));
+    } catch (error) {
+      fail(caseDir, `not valid JSON (${(error as Error).message})`);
+    }
+    const meta = validateLanguageMeta(raw, caseDir);
+    return { id: meta.id, dir: caseDir, meta };
+  });
+}
+
+export const languageSourcePath = (c: LanguageCase): string =>
+  path.join(c.dir, ...c.meta.source.split('/'));
+export const languageSpecPath = (c: LanguageCase): string =>
+  path.join(c.dir, 'expected', `${c.meta.framework}.spec.ts`);
+export const languageReportPath = (c: LanguageCase): string =>
+  path.join(c.dir, 'expected', `${c.meta.framework}.report.json`);
+
 export const flagSourcePath = (f: FlagCase): string =>
   path.join(f.dir, ...f.meta.source.split('/'));
 export const flagSpecPath = (f: FlagCase): string =>
@@ -206,12 +276,15 @@ export type SourceFile = { path: string; framework: SourceFramework };
 export function listSourceFiles(): SourceFile[] {
   const files: SourceFile[] = [];
   for (const c of listCases()) {
-    for (const framework of SOURCE_FRAMEWORKS) {
+    for (const framework of CASE_FRAMEWORKS) {
       files.push({ path: `cases/${c.id}/${c.meta.sources[framework]}`, framework });
     }
   }
   for (const f of listFlags()) {
     files.push({ path: `flags/${f.id}/${f.meta.source}`, framework: f.meta.framework });
+  }
+  for (const c of listLanguages()) {
+    files.push({ path: `languages/${c.id}/${c.meta.source}`, framework: c.meta.framework });
   }
   return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }

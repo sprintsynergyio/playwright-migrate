@@ -1,7 +1,7 @@
 // Hand-built IR for fixtures/saucedemo/cases/login-success. The extractors in PR 4, PR 6 and PR 7
 // must produce IR that gives the same report and the same emitted spec.
 import type { MigrationFile } from '../../src/core/ir.js';
-import type { SourceFramework } from '../../src/core/types.js';
+import type { CaseFramework } from '../../src/core/types.js';
 import {
   action,
   css,
@@ -105,6 +105,6 @@ function java(): MigrationFile {
   };
 }
 
-export function loginSuccessIr(): Record<SourceFramework, MigrationFile> {
+export function loginSuccessIr(): Record<CaseFramework, MigrationFile> {
   return { 'cypress-js': cypress(), 'selenium-python': python(), 'selenium-java': java() };
 }

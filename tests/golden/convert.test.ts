@@ -13,8 +13,12 @@ import {
   flagReportPath,
   flagSourcePath,
   flagSpecPath,
+  languageReportPath,
+  languageSourcePath,
+  languageSpecPath,
   listCases,
   listFlags,
+  listLanguages,
   sourcePath,
 } from './harness.js';
 
@@ -42,6 +46,14 @@ const goldens: Golden[] = [
       reportFile: expectedReportPath(c, framework),
     })),
   ),
+  ...listLanguages().map((c) => ({
+    id: `languages/${c.id}`,
+    framework: c.meta.framework,
+    source: c.meta.source,
+    sourceFile: languageSourcePath(c),
+    specFile: languageSpecPath(c),
+    reportFile: languageReportPath(c),
+  })),
   ...listFlags()
     .filter((f) => CONVERTED.includes(f.meta.framework))
     .map((f) => ({

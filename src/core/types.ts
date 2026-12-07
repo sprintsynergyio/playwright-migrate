@@ -1,4 +1,9 @@
-export const SOURCE_FRAMEWORKS = ['cypress-js', 'selenium-python', 'selenium-java'] as const;
+// Frameworks every SauceDemo case is written in. Newer sources have their own fixtures.
+export const CASE_FRAMEWORKS = ['cypress-js', 'selenium-python', 'selenium-java'] as const;
+
+export type CaseFramework = (typeof CASE_FRAMEWORKS)[number];
+
+export const SOURCE_FRAMEWORKS = [...CASE_FRAMEWORKS, 'cypress-ts', 'selenium-js'] as const;
 
 export type SourceFramework = (typeof SOURCE_FRAMEWORKS)[number];
 

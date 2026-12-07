@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { detectSource } from '../../src/core/detect.js';
-import { SOURCE_FRAMEWORKS } from '../../src/core/types.js';
+import { CASE_FRAMEWORKS } from '../../src/core/types.js';
 import type { GoldenReport } from '../../src/core/report.js';
 import {
   expectedReportPath,
@@ -60,7 +60,7 @@ describe('SauceDemo fixture layout', () => {
 
   for (const c of cases) {
     describe(c.id, () => {
-      for (const framework of SOURCE_FRAMEWORKS) {
+      for (const framework of CASE_FRAMEWORKS) {
         describe(framework, () => {
           const source = sourcePath(c, framework);
           const spec = expectedSpecPath(c, framework);

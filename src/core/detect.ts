@@ -4,8 +4,10 @@ import type { Detection } from './types.js';
 
 const SELENIUM_PYTHON_IMPORT = /^\s*(from|import)\s+selenium\b/m;
 const CYPRESS_COMMAND = /\bcy\.[A-Za-z]+\(/;
+const SELENIUM_JS_IMPORT = /(?:require\(|from\s+)['"]selenium-webdriver['"]/;
 const SKIPPED_DIRS = new Set(['node_modules', '.git', 'dist', 'expected']);
-const CANDIDATE_EXTENSIONS = new Set(['.java', '.py', '.js', '.ts', '.tsx']);
+const CANDIDATE_EXTENSIONS = new Set(['.java', '.py', '.js', '.mjs', '.cjs', '.ts', '.tsx']);
+const JS_EXTENSIONS = new Set(['.js', '.mjs', '.cjs']);
 
 /** Labels one source file by its extension and content. Rules are checked in order. */
 export function detectSource(filePath: string, content: string): Detection {
@@ -16,14 +18,21 @@ export function detectSource(filePath: string, content: string): Detection {
   if (ext === '.py' && SELENIUM_PYTHON_IMPORT.test(content)) {
     return { path: filePath, framework: 'selenium-python', reason: 'imports selenium' };
   }
-  if (ext === '.js' && CYPRESS_COMMAND.test(content)) {
+  if (JS_EXTENSIONS.has(ext) && CYPRESS_COMMAND.test(content)) {
     return { path: filePath, framework: 'cypress-js', reason: 'uses cy.* commands' };
+  }
+  if (JS_EXTENSIONS.has(ext) && SELENIUM_JS_IMPORT.test(content)) {
+    return {
+      path: filePath,
+      framework: 'selenium-js',
+      reason: 'imports selenium-webdriver',
+    };
   }
   if ((ext === '.ts' || ext === '.tsx') && CYPRESS_COMMAND.test(content)) {
     return {
       path: filePath,
-      framework: 'unknown',
-      reason: 'Cypress TypeScript is not supported in v1',
+      framework: 'cypress-ts',
+      reason: 'uses cy.* commands in TypeScript',
     };
   }
   return { path: filePath, framework: 'unknown', reason: 'no supported framework detected' };

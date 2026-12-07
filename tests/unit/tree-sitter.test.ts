@@ -18,19 +18,27 @@ function sourceFixtures(dir = 'fixtures/saucedemo'): string[] {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) {
       if (name !== 'expected') out.push(...sourceFixtures(path));
-    } else if (/\.(js|py|java)$/.test(name)) {
+    } else if (/\.(js|mjs|cjs|ts|tsx|py|java)$/.test(name)) {
       out.push(path);
     }
   }
   return out;
 }
 
+const INSTALLED_GRAMMAR: Record<GrammarName, string> = {
+  javascript: 'node_modules/tree-sitter-javascript/tree-sitter-javascript.wasm',
+  python: 'node_modules/tree-sitter-python/tree-sitter-python.wasm',
+  java: 'node_modules/tree-sitter-java/tree-sitter-java.wasm',
+  typescript: 'node_modules/tree-sitter-typescript/tree-sitter-typescript.wasm',
+  tsx: 'node_modules/tree-sitter-typescript/tree-sitter-tsx.wasm',
+};
+
 describe('grammar files', () => {
-  it.each(['javascript', 'python', 'java'] as GrammarName[])(
+  it.each(Object.keys(INSTALLED_GRAMMAR) as GrammarName[])(
     'grammars/tree-sitter-%s.wasm matches the installed grammar package',
     (name) => {
       const committed = fileURLToPath(grammarUrl(name));
-      const installed = `node_modules/tree-sitter-${name}/tree-sitter-${name}.wasm`;
+      const installed = INSTALLED_GRAMMAR[name];
       expect(existsSync(committed)).toBe(true);
       expect(sha256(committed)).toBe(sha256(installed));
     },

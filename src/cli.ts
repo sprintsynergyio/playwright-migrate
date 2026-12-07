@@ -30,7 +30,7 @@ export async function run(argv: string[], io: Io = defaultIo): Promise<number> {
     .name('playwright-migrate')
     .version(getVersion())
     .description(
-      'Convert Selenium (Java, Python) and Cypress (JS) tests to Playwright Test TypeScript.',
+      'Convert Selenium (Java, JavaScript, Python) and Cypress (JS, TS) tests to Playwright Test TypeScript.',
     )
     .exitOverride()
     .configureOutput({
@@ -50,11 +50,14 @@ export async function run(argv: string[], io: Io = defaultIo): Promise<number> {
   program
     .command('migrate')
     .description(
-      'Convert a Cypress JS, Selenium Python or Selenium Java test file, or a folder of them, to Playwright Test TypeScript.',
+      'Convert a Cypress JS, Cypress TypeScript, Selenium JavaScript, Selenium Python or Selenium Java test file, or a folder of them, to Playwright Test TypeScript.',
     )
     .argument('<input>', 'test file or folder to convert')
     .option('--out <dir>', 'output folder')
-    .option('--from <framework>', 'source framework: cypress-js, selenium-python or selenium-java')
+    .option(
+      '--from <framework>',
+      'source framework: cypress-js, cypress-ts, selenium-python, selenium-java or selenium-js',
+    )
     .option('--dry-run', 'show what would be written without writing files')
     .option('--force', 'overwrite output files that already exist')
     .action(async (input: string, opts: MigrateOptions) => {
