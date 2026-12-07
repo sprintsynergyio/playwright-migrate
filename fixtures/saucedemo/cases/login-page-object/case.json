@@ -1,0 +1,12 @@
+{
+  "id": "login-page-object",
+  "title": "Login Through a Page Object",
+  "intent": "A page object or custom command signs in with valid credentials and lands on the Products page.",
+  "app": "https://www.saucedemo.com",
+  "sources": {
+    "cypress-js": "cypress-js/login-page-object.cy.js",
+    "selenium-python": "selenium-python/test_login_page_object.py",
+    "selenium-java": "selenium-java/LoginPageObjectTest.java"
+  },
+  "expectCount": 2
+}

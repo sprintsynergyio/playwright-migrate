@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "source": "selenium-java/LoginPageObjectTest.java",
+  "framework": "selenium-java",
+  "status": "converted",
+  "counts": {
+    "tests": 1,
+    "sourceAssertions": 2,
+    "outputExpects": 2,
+    "blockedAssertions": 0,
+    "info": 5,
+    "warn": 0,
+    "block": 0
+  },
+  "tests": [
+    {
+      "title": "LoginPageObjectTest > logsInWithThePageObject",
+      "status": "converted"
+    }
+  ],
+  "flags": [
+    {
+      "level": "INFO",
+      "ruleId": "CORE_PAGE_OBJECT",
+      "line": 13
+    },
+    {
+      "level": "INFO",
+      "ruleId": "CORE_FILL_REPLACES_VALUE",
+      "line": 21
+    },
+    {
+      "level": "INFO",
+      "ruleId": "CORE_FILL_REPLACES_VALUE",
+      "line": 22
+    },
+    {
+      "level": "INFO",
+      "ruleId": "CORE_DRIVER_LIFECYCLE",
+      "line": 32
+    },
+    {
+      "level": "INFO",
+      "ruleId": "CORE_DRIVER_LIFECYCLE",
+      "line": 38
+    }
+  ]
+}

@@ -5,12 +5,15 @@
 // it, so nothing is dropped without a trace.
 import type { Node } from 'web-tree-sitter';
 import type {
+  CallArg,
   FileFlag,
   Flag,
   HookKind,
+  LibraryFunction,
   Locator,
   LocatorChainItem,
   MigrationFile,
+  OutputText,
   SourceSpan,
   Step,
   SuiteItem,
@@ -128,13 +131,32 @@ const unsupported = (name: string): Blocked =>
     ? new Blocked('CY_UNSUPPORTED_COMMAND', { name })
     : new Blocked('CY_CUSTOM_COMMAND', { name });
 
+const IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const RESERVED = new Set(['page', 'test', 'expect', 'base', 'use', 'constructor']);
+
 class StatementConverter {
   readonly steps: Step[] = [];
 
   constructor(
     private readonly span: SourceSpan,
     private readonly scope: Locator | undefined,
+    private readonly params: Set<string> = new Set(),
+    private readonly commands: Map<string, number> = new Map(),
+    private readonly inLibrary = false,
   ) {}
+
+  private textArg(node: Node | undefined): OutputText | undefined {
+    const literal = stringValue(node);
+    if (literal !== undefined) return literal;
+    if (node?.type === 'identifier' && this.params.has(node.text)) return { param: node.text };
+    return undefined;
+  }
+
+  private callArg(node: Node | undefined): CallArg | undefined {
+    const text = this.textArg(node);
+    if (text !== undefined) return text;
+    return integerValue(node);
+  }
 
   private takeNotes(subject: Subject): Flag[] {
     if (subject.kind !== 'element') return [];
@@ -162,6 +184,24 @@ class StatementConverter {
     const { name, args } = link;
     const str0 = stringValue(args[0]);
     const span = this.span;
+    const arity = this.commands.get(name);
+    if (arity !== undefined) {
+      if (args.length !== arity) throw new Blocked('CY_CUSTOM_COMMAND', { name });
+      const values = args.map((arg) => this.callArg(arg));
+      if (values.some((value) => value === undefined))
+        throw new Blocked('CY_CUSTOM_COMMAND', { name });
+      this.steps.push(
+        withStatus({
+          kind: 'call',
+          name,
+          args: values as CallArg[],
+          span,
+          flags: [],
+          ...(this.inLibrary ? { passPage: true } : {}),
+        }),
+      );
+      return { kind: 'none' };
+    }
     switch (name) {
       case 'visit':
         if (args.length !== 1 || str0 === undefined) throw unsupported(name);
@@ -181,14 +221,16 @@ class StatementConverter {
         this.steps.push(withStatus({ kind: 'navigate', action, span, flags: [] }));
         return { kind: 'none' };
       }
-      case 'get':
-        if (args.length !== 1 || str0 === undefined) throw unsupported(name);
-        if (str0.startsWith('@')) throw new Blocked('CY_ALIAS');
+      case 'get': {
+        const sel = str0 ?? this.textArg(args[0]);
+        if (args.length !== 1 || sel === undefined) throw unsupported(name);
+        if (typeof sel === 'string' && sel.startsWith('@')) throw new Blocked('CY_ALIAS');
         return {
           kind: 'element',
-          locator: startLocator(this.scope, { kind: 'locator', strategy: 'css', value: str0 }),
+          locator: startLocator(this.scope, { kind: 'locator', strategy: 'css', value: sel }),
           notes: [],
         };
+      }
       case 'contains':
         return this.contains(link, undefined);
       case 'url':
@@ -292,9 +334,15 @@ class StatementConverter {
     if (info) flags.push(makeFlag(info, lineOf(link.nameNode)));
     const target = subject.locator;
     if (name === 'type') {
-      const value = stringValue(args[0]);
+      const value = stringValue(args[0]) ?? this.textArg(args[0]);
       // Special key sequences such as {enter} have no one-to-one fill mapping.
-      if (args.length !== 1 || value === undefined || value.includes('{')) throw unsupported(name);
+      if (
+        args.length !== 1 ||
+        value === undefined ||
+        (typeof value === 'string' && value.includes('{'))
+      ) {
+        throw unsupported(name);
+      }
       this.steps.push(withStatus({ kind: 'action', action, target, value, span, flags }));
       return;
     }
@@ -386,7 +434,13 @@ class StatementConverter {
     if (statements.length === 0) throw unsupported('within');
     const start = this.steps.length;
     for (const statement of statements) {
-      const inner = new StatementConverter(this.span, subject.locator);
+      const inner = new StatementConverter(
+        this.span,
+        subject.locator,
+        this.params,
+        this.commands,
+        this.inLibrary,
+      );
       this.steps.push(...inner.run(statement));
     }
     const first = this.steps[start]!;
@@ -398,7 +452,14 @@ class StatementConverter {
 type Counters = { assertions: number; statements: number };
 
 // Converts the statements of a test or hook body.
-function bodySteps(statements: Node[], counters: Counters, forceRule?: RuleId): Step[] {
+function bodySteps(
+  statements: Node[],
+  counters: Counters,
+  forceRule?: RuleId,
+  params: Set<string> = new Set(),
+  commands: Map<string, number> = new Map(),
+  inLibrary = false,
+): Step[] {
   const steps: Step[] = [];
   for (const statement of statements) {
     const span = spanOf(statement);
@@ -407,7 +468,9 @@ function bodySteps(statements: Node[], counters: Counters, forceRule?: RuleId): 
     counters.assertions += assertions;
     try {
       if (forceRule) throw new Blocked(forceRule);
-      steps.push(...new StatementConverter(span, undefined).run(statement));
+      steps.push(
+        ...new StatementConverter(span, undefined, params, commands, inLibrary).run(statement),
+      );
     } catch (error) {
       if (!(error instanceof Blocked)) throw error;
       steps.push(blockedStep(error, span, assertions));
@@ -495,9 +558,16 @@ function findTests(node: Node, titlePath: string[]): string[][] {
 
 type Context = { counters: Counters; fileFlags: FileFlag[] };
 
-function extractItems(statements: Node[], titlePath: string[], ctx: Context): SuiteItem[] {
+function extractItems(
+  statements: Node[],
+  titlePath: string[],
+  ctx: Context,
+  skip: Set<Node>,
+  commands: Map<string, number>,
+): SuiteItem[] {
   const items: SuiteItem[] = [];
   for (const statement of statements) {
+    if (skip.has(statement)) continue;
     const block = blockCall(statement);
     const span = spanOf(statement);
     const title = block?.kind === 'hook' ? undefined : stringValue(block?.args[0]);
@@ -520,28 +590,124 @@ function extractItems(statements: Node[], titlePath: string[], ctx: Context): Su
     }
     if (block.only) ctx.fileFlags.push(fileFlag('CY_ONLY', block.callee, { name: block.name }));
     if (block.kind === 'suite') {
-      const inner = extractItems(body, [...titlePath, title!], ctx);
+      const inner = extractItems(body, [...titlePath, title!], ctx, skip, commands);
       items.push({
         type: 'suite',
         suite: { name: title!, skipped: block.skipped, items: inner, span },
       });
     } else if (block.kind === 'test') {
-      const steps = bodySteps(body, ctx.counters);
+      const steps = bodySteps(body, ctx.counters, undefined, new Set(), commands, false);
       items.push({ type: 'test', test: { name: title!, skipped: block.skipped, steps, span } });
     } else {
       const kind = HOOKS[block.name]!;
       const runOnce = kind === 'beforeAll' || kind === 'afterAll';
-      const steps = bodySteps(body, ctx.counters, runOnce ? 'CY_BEFORE_HOOK' : undefined);
+      const steps = bodySteps(
+        body,
+        ctx.counters,
+        runOnce ? 'CY_BEFORE_HOOK' : undefined,
+        new Set(),
+        commands,
+        false,
+      );
       items.push({ type: 'hook', hook: { kind, steps, span } });
     }
   }
   return items;
 }
 
+function commandCallback(fn: Node): { params: string[]; statements: Node[] } | undefined {
+  if (fn.type !== 'arrow_function' && fn.type !== 'function_expression') return undefined;
+  const paramsNode = fn.childForFieldName('parameters');
+  const names: string[] = [];
+  for (const param of paramsNode ? named(paramsNode) : []) {
+    if (param.type === 'identifier') names.push(param.text);
+    else if (param.type === 'required_parameter') {
+      const pattern = param.childForFieldName('pattern');
+      if (pattern?.type !== 'identifier') return undefined;
+      names.push(pattern.text);
+    } else return undefined;
+  }
+  if (names.some((name) => !IDENT.test(name) || RESERVED.has(name))) return undefined;
+  const body = fn.childForFieldName('body');
+  if (!body) return undefined;
+  if (body.type === 'statement_block') return { params: names, statements: named(body) };
+  if (fn.type === 'arrow_function') return { params: names, statements: [body] };
+  return undefined;
+}
+
+// Cypress.Commands.add('name', fn) or Cypress.Commands.add('name', { prevSubject: false }, fn).
+function commandDefinition(statement: Node): { name: string; fn: Node } | undefined {
+  const call = statement.type === 'expression_statement' ? named(statement)[0] : statement;
+  if (call?.type !== 'call_expression') return undefined;
+  const fn = call.childForFieldName('function');
+  if (fn?.type !== 'member_expression' || fn.childForFieldName('property')?.text !== 'add') {
+    return undefined;
+  }
+  const object = fn.childForFieldName('object');
+  if (
+    object?.type !== 'member_expression' ||
+    object.childForFieldName('property')?.text !== 'Commands' ||
+    object.childForFieldName('object')?.text !== 'Cypress'
+  ) {
+    return undefined;
+  }
+  const argsNode = call.childForFieldName('arguments');
+  if (argsNode?.type !== 'arguments') return undefined;
+  const args = named(argsNode);
+  const name = stringValue(args[0]);
+  if (!name || !IDENT.test(name) || RESERVED.has(name)) return undefined;
+  const callback = args.length === 2 ? args[1] : undefined;
+  if (!callback) return undefined;
+  return { name, fn: callback };
+}
+
+const stepsAreClean = (steps: Step[]): boolean =>
+  steps.every((step) => step.kind !== 'unknown' && !step.flags.some((f) => f.level === 'BLOCK'));
+
 // Builds the IR for one Cypress file. root is the program node of the syntax tree.
 export function extractCypress(root: Node, sourcePath: string): MigrationFile {
   const ctx: Context = { counters: { assertions: 0, statements: 0 }, fileFlags: [] };
-  const items = extractItems(named(root), [], ctx);
+  const commands = new Map<string, number>();
+  const helpers: LibraryFunction[] = [];
+  const skip = new Set<Node>();
+  const consider = (statement: Node): void => {
+    const defined = commandDefinition(statement);
+    if (!defined || commands.has(defined.name)) return;
+    const callback = commandCallback(defined.fn);
+    if (!callback) return;
+    const local: Counters = { assertions: 0, statements: 0 };
+    const steps = bodySteps(
+      callback.statements,
+      local,
+      undefined,
+      new Set(callback.params),
+      commands,
+      true,
+    );
+    if (!stepsAreClean(steps)) return;
+    commands.set(defined.name, callback.params.length);
+    helpers.push({
+      name: defined.name,
+      params: callback.params.map((name) => ({ name, type: 'string' })),
+      steps,
+      span: spanOf(statement),
+    });
+    ctx.counters.assertions += local.assertions;
+    ctx.counters.statements += local.statements;
+    ctx.fileFlags.push(fileFlag('CORE_HELPER', statement, { name: defined.name }));
+    skip.add(statement);
+  };
+  const walk = (statements: Node[]): void => {
+    for (const statement of statements) {
+      consider(statement);
+      const block = blockCall(statement);
+      if (block?.kind !== 'suite') continue;
+      const body = callbackStatements(block.args[1]);
+      if (body) walk(body);
+    }
+  };
+  walk(named(root));
+  const items = extractItems(named(root), [], ctx, skip, commands);
   return {
     sourcePath,
     framework: 'cypress-js',
@@ -550,5 +716,6 @@ export function extractCypress(root: Node, sourcePath: string): MigrationFile {
     sourceAssertions: ctx.counters.assertions,
     sourceStatements: ctx.counters.statements,
     sourceTests: findTests(root, []).length,
+    ...(helpers.length > 0 ? { helpers } : {}),
   };
 }

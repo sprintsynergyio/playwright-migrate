@@ -107,6 +107,21 @@ export const RULES = [
       'Text or link text locator converted to a text or accessible name match. Check that it matches exactly one element.',
   },
   {
+    id: 'CORE_PAGE_OBJECT',
+    level: 'INFO',
+    appliesTo: 'all',
+    title: 'Page object converted',
+    message:
+      'Page object {name} converted to a Playwright class. Review the methods before you rely on them.',
+  },
+  {
+    id: 'CORE_HELPER',
+    level: 'INFO',
+    appliesTo: 'all',
+    title: 'Helper converted',
+    message: 'Helper {name} converted to a Playwright fixture. Review it before you rely on it.',
+  },
+  {
     id: 'CORE_DRIVER_LIFECYCLE',
     level: 'INFO',
     appliesTo: 'selenium',

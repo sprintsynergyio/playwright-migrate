@@ -35,6 +35,7 @@ The future emitter must match these rules exactly.
 - Line 2 is `import { test, expect } from '@playwright/test';`, followed by one blank line.
 - Cypress `describe` becomes `test.describe` with the same name, `it` becomes `test` with the same name, and `beforeEach` becomes `test.beforeEach`.
 - A Java test class becomes `test.describe('<ClassName>', ...)`, and each test method becomes `test('<methodName>', ...)`.
+- A page object class in the same file becomes a Playwright class whose constructor takes `page`. A Cypress `Cypress.Commands.add` whose body converts becomes a fixture. The import line then also names `type Page`, and a fixture file imports `test as base`.
 - A Python test class becomes `test.describe('<ClassName>', ...)`, and module-level test functions become top-level `test('<function_name>', ...)`.
 - Names are copied verbatim.
 - Driver creation and `quit()` are removed, because Playwright's `page` fixture replaces them. A `driver.get(...)` inside a setup method becomes `test.beforeEach` with `page.goto(...)`.
