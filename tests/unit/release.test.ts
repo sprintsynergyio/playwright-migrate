@@ -98,7 +98,7 @@ describe('release', () => {
 
   it('ships no links to the old GitHub org or the old LinkedIn profile', () => {
     const files = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE'];
-    const banned = ['sprintsynergyhq', 'sdet-muhammadusman'];
+    const banned = ['github.com/sprintsynergyhq', 'sdet-muhammadusman'];
     for (const file of files) {
       const text = readFileSync(file, 'utf8');
       for (const word of banned) {
@@ -110,6 +110,6 @@ describe('release', () => {
       'https://github.com/sprintsynergyio/playwright-migrate',
     );
     expect(readFileSync('README.md', 'utf8')).toContain('https://linkedin.com/in/sardar-usman');
-    expect(readFileSync('README.md', 'utf8')).toContain('https://x.com/sprintsynergyio');
+    expect(readFileSync('README.md', 'utf8')).toContain('https://x.com/sprintsynergyhq');
   });
 });

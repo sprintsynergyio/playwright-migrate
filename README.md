@@ -12,7 +12,7 @@
   <a href="https://www.npmjs.com/package/@sprintsynergy/playwright-migrate"><img src="https://img.shields.io/npm/dm/%40sprintsynergy%2Fplaywright-migrate.svg" alt="npm downloads" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D22.13-339933?logo=node.js&logoColor=white" alt="Node 22.13 or newer" />
-  <a href="https://x.com/sprintsynergyio"><img src="https://img.shields.io/badge/X-@sprintsynergyio-000000" alt="Follow on X" /></a>
+  <a href="https://x.com/sprintsynergyhq"><img src="https://img.shields.io/badge/X-@sprintsynergyhq-000000" alt="Follow on X" /></a>
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  Daily notes on Playwright testing and AI-written test suites: <a href="https://x.com/sprintsynergyio">@sprintsynergyio</a>
+  Daily notes on Playwright testing and AI-written test suites: <a href="https://x.com/sprintsynergyhq">@sprintsynergyhq</a>
 </p>
 ---
 
