@@ -9,7 +9,9 @@
   "properties": {
     "schemaVersion": { "const": 1 },
     "source": { "type": "string", "minLength": 1 },
-    "framework": { "enum": ["cypress-js", "selenium-python", "selenium-java"] },
+    "framework": {
+      "enum": ["cypress-js", "cypress-ts", "selenium-python", "selenium-java", "selenium-js"]
+    },
     "status": { "enum": ["converted", "converted_with_warnings", "blocked"] },
     "counts": {
       "type": "object",

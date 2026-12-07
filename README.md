@@ -3,7 +3,7 @@
 <p align="center">
   <strong>Move Selenium and Cypress tests to Playwright, without silent passes.</strong><br/>
   <strong>Detect • Migrate • Verify</strong><br/>
-  <sub>Deterministic conversion of Selenium Java, Selenium Python and Cypress JS tests into Playwright Test TypeScript, with a report of everything it could not convert.</sub>
+  <sub>Deterministic conversion of Selenium Java, Selenium JavaScript, Selenium Python, Cypress JS and Cypress TypeScript tests into Playwright Test TypeScript, with a report of everything it could not convert.</sub>
 </p>
 
 <p align="center">
@@ -73,7 +73,7 @@ npx playwright-migrate verify playwright-migrated
 
 ## Features
 
-- **Three sources, one target:** Selenium Java (JUnit 5 and TestNG), Selenium Python (pytest and unittest) and Cypress JS, to Playwright Test in TypeScript. See [Sources And Target](#sources-and-target).
+- **Five sources, one target:** Selenium Java (JUnit 5 and TestNG), Selenium JavaScript (WebDriverJS), Selenium Python (pytest and unittest), Cypress JS and Cypress TypeScript, to Playwright Test in TypeScript. See [Sources And Target](#sources-and-target).
 - **Page objects and helpers:** a page object class in the same file becomes a Playwright class, and a helper method or a `Cypress.Commands.add` whose body converts becomes a fixture. A call that is not fully converted stays on the could-not-convert list.
 - **One file or a whole folder:** a folder run mirrors the layout in `--out`, writes one `playwright.config.ts` and one report, and lists files it cannot detect as skipped.
 - **A report per run:** every step is converted, converted with a note, or blocked, with INFO, WARN and BLOCK flags. `migration-report.json` follows [`schemas/migration-report.schema.json`](schemas/migration-report.schema.json).
@@ -85,15 +85,16 @@ npx playwright-migrate verify playwright-migrated
 
 ## Status
 
-Version 0.1.0 is the first release. `detect` works for all three sources. `migrate` converts one Cypress JS, Selenium Python or Selenium Java file, or every supported file under a folder, and `verify` runs the converted specs and records the results. See [CHANGELOG.md](CHANGELOG.md).
+`detect` names Cypress JS, Cypress TypeScript, Selenium JavaScript, Selenium Python and Selenium Java. `migrate` converts one of those files, or every supported file under a folder, and `verify` runs the converted specs and records the results. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Sources And Target
 
 Sources:
 
 - Selenium Java with JUnit 5 and TestNG
+- Selenium JavaScript (WebDriverJS) with `describe` and `it`
 - Selenium Python with pytest and unittest
-- Cypress JS
+- Cypress JS and Cypress TypeScript
 
 Target: Playwright Test in TypeScript.
 
@@ -102,7 +103,7 @@ Target: Playwright Test in TypeScript.
 ## How It Works
 
 ```
-  Selenium Java / Selenium Python / Cypress JS file or folder
+  Selenium Java / Selenium JavaScript / Selenium Python / Cypress JS / Cypress TS file or folder
         │
   detect    framework per file, from its contents
   parse     each file into a syntax tree (no AI step)
@@ -130,23 +131,23 @@ These patterns are never converted. Each one adds a BLOCK flag to the report, an
 - `CORE_UNKNOWN_STATEMENT` (All sources): Unrecognized statement. Statement not recognized, so it was not converted. Convert it by hand.
 - `CORE_UNSUPPORTED_LOCATOR` (All sources): Unsupported locator. Locator {detail} is not supported in v0.1. Convert it by hand.
 - `CORE_UNSUPPORTED_ASSERTION` (All sources): Unsupported assertion. Assertion {detail} is not supported in v0.1. Convert it by hand.
-- `CORE_UNSUPPORTED_MEMBER` (Selenium Python and Java): Unsupported class member. Class member {detail} is not converted. Move shared setup into a hook or a fixture by hand.
-- `CORE_CUSTOM_WAIT` (Selenium Python and Java): Custom wait condition. Wait with a custom condition is not converted. Rewrite it as a web-first assertion.
-- `CORE_FRAME` (Selenium Python and Java): Frame switching. Frame switching is not converted. Use page.frameLocator for the steps inside the frame.
-- `CORE_WINDOW` (Selenium Python and Java): Window, tab or alert handling. Window, tab or alert handling is not converted. Use Playwright popup, page or dialog events.
-- `CORE_JS_EXECUTOR` (Selenium Python and Java): JavaScript executor. JavaScript executor calls are not converted. Use a Playwright action, or page.evaluate after review.
-- `CY_CUSTOM_COMMAND` (Cypress JS): Custom command. Custom command cy.{name} is not converted. Port it to a helper function or a fixture.
-- `CY_INTERCEPT` (Cypress JS): Network intercept. cy.intercept is not converted. Rewrite it with page.route or page.waitForResponse, registered before the action that sends the request.
-- `CY_ALIAS` (Cypress JS): Alias. Cypress aliases (.as and cy.wait('@alias')) are not converted. Keep a variable or a page.waitForResponse promise instead.
-- `CY_THEN` (Cypress JS): Callback. Callbacks (.then, .each, .spread, should with a function) are not converted. Rewrite the callback with locators and expect.
-- `CY_UNSUPPORTED_COMMAND` (Cypress JS): Unsupported Cypress command. Cypress command .{name}() has no safe Playwright mapping in v0.1. Convert this step by hand.
-- `CY_BEFORE_HOOK` (Cypress JS): Run-once hook. before and after hooks are not converted, because Playwright beforeAll and afterAll hooks cannot use the page fixture. Move these steps into beforeEach or afterEach by hand.
+- `CORE_UNSUPPORTED_MEMBER` (Selenium Java, JavaScript and Python): Unsupported class member. Class member {detail} is not converted. Move shared setup into a hook or a fixture by hand.
+- `CORE_CUSTOM_WAIT` (Selenium Java, JavaScript and Python): Custom wait condition. Wait with a custom condition is not converted. Rewrite it as a web-first assertion.
+- `CORE_FRAME` (Selenium Java, JavaScript and Python): Frame switching. Frame switching is not converted. Use page.frameLocator for the steps inside the frame.
+- `CORE_WINDOW` (Selenium Java, JavaScript and Python): Window, tab or alert handling. Window, tab or alert handling is not converted. Use Playwright popup, page or dialog events.
+- `CORE_JS_EXECUTOR` (Selenium Java, JavaScript and Python): JavaScript executor. JavaScript executor calls are not converted. Use a Playwright action, or page.evaluate after review.
+- `CY_CUSTOM_COMMAND` (Cypress JS and TS): Custom command. Custom command cy.{name} is not converted. Port it to a helper function or a fixture.
+- `CY_INTERCEPT` (Cypress JS and TS): Network intercept. cy.intercept is not converted. Rewrite it with page.route or page.waitForResponse, registered before the action that sends the request.
+- `CY_ALIAS` (Cypress JS and TS): Alias. Cypress aliases (.as and cy.wait('@alias')) are not converted. Keep a variable or a page.waitForResponse promise instead.
+- `CY_THEN` (Cypress JS and TS): Callback. Callbacks (.then, .each, .spread, should with a function) are not converted. Rewrite the callback with locators and expect.
+- `CY_UNSUPPORTED_COMMAND` (Cypress JS and TS): Unsupported Cypress command. Cypress command .{name}() has no safe Playwright mapping in v0.1. Convert this step by hand.
+- `CY_BEFORE_HOOK` (Cypress JS and TS): Run-once hook. before and after hooks are not converted, because Playwright beforeAll and afterAll hooks cannot use the page fixture. Move these steps into beforeEach or afterEach by hand.
 
 <!-- block-rules:end -->
 
 ## Known Limits
 
-- Only Cypress JS (`.cy.js` and `.js` specs), Selenium Python and Selenium Java files are read. Cypress TypeScript, Selenium JavaScript and other languages are not.
+- Cypress JS (`.cy.js` and `.js`), Cypress TypeScript (`.cy.ts`, `.ts` and `.tsx`), Selenium JavaScript (`.js`, `.mjs` and `.cjs` that import `selenium-webdriver`), Selenium Python and Selenium Java files are read. Other languages are not.
 - A page object class, a helper method and a `Cypress.Commands.add` are converted only when they are in the same file and every step in the body converts. A helper or page object in another file, a Cypress support file, and a call to a custom command that is not defined in the file are still blocked. A helper whose body uses a blocked pattern is not converted, and the test that needs it is `test.fixme`.
 - Network stubbing, aliases, sessions, `cy.origin`, `cy.task` and `cy.fixture` are blocked, and so are frames, extra windows and tabs, alerts and JavaScript executor calls.
 - Fixed waits (`cy.wait(ms)`, `time.sleep`, `Thread.sleep`) are kept as `page.waitForTimeout` with a WARN flag, because the condition they wait for is not known.
@@ -177,7 +178,7 @@ npx playwright-migrate migrate path/to/login.cy.js --out playwright-migrated
 npx playwright-migrate migrate path/to/tests --out playwright-migrated
 ```
 
-For a folder, `migrate` converts every Cypress JS, Selenium Python and Selenium Java file it detects and mirrors the folder layout in `--out`. It also writes a `playwright.config.ts` and one report for the whole run. Files it cannot detect are listed as skipped. Folders named `node_modules`, `.git`, `dist` and `expected` are not scanned. With a folder, `--from` limits the run to one framework.
+For a folder, `migrate` converts every Cypress JS, Cypress TypeScript, Selenium JavaScript, Selenium Python and Selenium Java file it detects and mirrors the folder layout in `--out`. It also writes a `playwright.config.ts` and one report for the whole run. Files it cannot detect are listed as skipped. Folders named `node_modules`, `.git`, `dist` and `expected` are not scanned. With a folder, `--from` limits the run to one framework.
 
 `migrate` never overwrites a file by default. When an output file already exists, it lists the files, writes nothing and exits with 1. Add `--force` to overwrite them.
 
@@ -290,11 +291,11 @@ console.log(plan.report.summary);
 
 There is no config file. Every option is a flag:
 
-| Command           | Options                                                                                                                    |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `detect <path>`   | `--json`                                                                                                                   |
-| `migrate <input>` | `--out <dir>` (default `playwright-migrated`), `--from cypress-js\|selenium-python\|selenium-java`, `--dry-run`, `--force` |
-| `verify [dir]`    | `--repeat-each <n>` (default 5)                                                                                            |
+| Command           | Options                                                                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `detect <path>`   | `--json`                                                                                                                                            |
+| `migrate <input>` | `--out <dir>` (default `playwright-migrated`), `--from cypress-js\|cypress-ts\|selenium-python\|selenium-java\|selenium-js`, `--dry-run`, `--force` |
+| `verify [dir]`    | `--repeat-each <n>` (default 5)                                                                                                                     |
 
 `npx playwright-migrate <command> --help` prints the same list. The generated `playwright.config.ts` runs Chromium only, with retries 0.
 

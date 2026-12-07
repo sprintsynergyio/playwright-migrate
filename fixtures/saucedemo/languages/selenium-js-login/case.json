@@ -1,0 +1,9 @@
+{
+  "id": "selenium-js-login",
+  "title": "Selenium JavaScript Login",
+  "intent": "A WebDriverJS spec signs in with valid credentials and lands on the Products page.",
+  "app": "https://www.saucedemo.com",
+  "framework": "selenium-js",
+  "source": "selenium-js/login.test.js",
+  "expectCount": 2
+}

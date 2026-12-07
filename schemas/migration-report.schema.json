@@ -46,7 +46,9 @@
   "$defs": {
     "count": { "type": "integer", "minimum": 0 },
     "line": { "type": "integer", "minimum": 1 },
-    "framework": { "enum": ["cypress-js", "selenium-python", "selenium-java"] },
+    "framework": {
+      "enum": ["cypress-js", "cypress-ts", "selenium-python", "selenium-java", "selenium-js"]
+    },
     "status": { "enum": ["converted", "converted_with_warnings", "blocked"] },
     "flag": {
       "type": "object",

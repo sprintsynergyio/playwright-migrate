@@ -5,8 +5,10 @@ playwright-report
 test-results
 package-lock.json
 fixtures/**/cypress-js
+fixtures/**/cypress-ts
 fixtures/**/selenium-python
 fixtures/**/selenium-java
+fixtures/**/selenium-js
 grammars
 playwright-migrated
 .demo

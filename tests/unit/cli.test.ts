@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { run } from '../../src/cli.js';
+import { SOURCE_FRAMEWORKS } from '../../src/core/types.js';
 import { REPO_ROOT, listSourceFiles } from '../golden/harness.js';
 
 const FIXTURES = path.join(REPO_ROOT, 'fixtures', 'saucedemo');
@@ -66,10 +67,10 @@ describe('cli', () => {
     const lines = r.out.split('\n');
     expect(lines).toHaveLength(SOURCES.length + 1);
     expect(lines.slice(0, -1)).toEqual(SOURCES.map((s) => `${s.framework}\t${s.path}`));
-    expect(lines.at(-1)).toBe(
-      `Detected ${SOURCES.length} file(s): cypress-js ${countOf('cypress-js')}, ` +
-        `selenium-python ${countOf('selenium-python')}, selenium-java ${countOf('selenium-java')}, unknown 0`,
-    );
+    const summary = [...SOURCE_FRAMEWORKS, 'unknown' as const]
+      .map((name) => `${name} ${name === 'unknown' ? 0 : countOf(name)}`)
+      .join(', ');
+    expect(lines.at(-1)).toBe(`Detected ${SOURCES.length} file(s): ${summary}`);
     expect(r.err).toBe('');
   });
 
@@ -125,11 +126,17 @@ describe('cli', () => {
     expect(r.out).toContain('Would write');
   });
 
-  it('migrate --help lists --force and names all three sources', async () => {
+  it('migrate --help lists --force and names every source', async () => {
     const r = await cli('migrate', '--help');
     expect(r.code).toBe(0);
     expect(r.out).toContain('--force');
-    for (const source of ['Cypress JS', 'Selenium Python', 'Selenium Java']) {
+    for (const source of [
+      'Cypress JS',
+      'Cypress TypeScript',
+      'Selenium JavaScript',
+      'Selenium Python',
+      'Selenium Java',
+    ]) {
       expect(r.out).toContain(source);
     }
   });
@@ -180,7 +187,7 @@ describe('cli', () => {
     const r = await cli('migrate', FIXTURES, '--from', 'selenium-ruby');
     expect(r.code).toBe(1);
     expect(r.err).toContain('selenium-ruby');
-    expect(r.err).toContain('cypress-js, selenium-python, selenium-java');
+    expect(r.err).toContain('cypress-js, selenium-python, selenium-java, cypress-ts, selenium-js');
     expect(r.err).not.toContain('not supported yet');
   });
 

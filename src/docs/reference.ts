@@ -35,8 +35,8 @@ const ELEMENT: Locator = { strategy: 'css', value: '#element', chain: [] };
 
 const SOURCE_LABELS: Record<RuleSource, string> = {
   all: 'All sources',
-  'cypress-js': 'Cypress JS',
-  selenium: 'Selenium Python and Java',
+  'cypress-js': 'Cypress JS and TS',
+  selenium: 'Selenium Java, JavaScript and Python',
   'selenium-python': 'Selenium Python',
   'selenium-java': 'Selenium Java',
 };

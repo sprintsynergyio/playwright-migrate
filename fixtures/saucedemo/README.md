@@ -1,6 +1,6 @@
 # SauceDemo Fixtures
 
-Every case in `cases/` is the same test written in three source frameworks: Cypress JS, Selenium Python and Selenium Java. Every fixture in `flags/` is one source file that must produce a WARN or BLOCK flag. All fixtures target https://www.saucedemo.com only, a public practice app. Never add client code here.
+Every case in `cases/` is the same test written in three source frameworks: Cypress JS, Selenium Python and Selenium Java. Every fixture in `flags/` is one source file that must produce a WARN or BLOCK flag. `languages/` holds one Cypress TypeScript spec and one Selenium JavaScript spec. All fixtures target https://www.saucedemo.com only, a public practice app. Never add client code here.
 
 ## Folder Layout
 
