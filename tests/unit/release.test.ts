@@ -23,8 +23,8 @@ function runCheck(arg: string) {
 }
 
 describe('release', () => {
-  it('is ready to publish version 0.1.0', () => {
-    expect(pkg.version).toBe('0.1.0');
+  it('is ready to publish version 0.2.0', () => {
+    expect(pkg.version).toBe('0.2.0');
     expect(pkg.private).toBeUndefined();
     expect(pkg.publishConfig).toEqual({ access: 'public' });
     expect(pkg.repository).toEqual({ type: 'git', url: REPOSITORY_URL });
@@ -37,8 +37,8 @@ describe('release', () => {
     const broken = { ...pkg, private: true, publishConfig: {}, repository: undefined };
     const problems = releaseProblems({ tag: 'v9.9.9', pkg: broken, changelog: '# Changelog\n' });
     expect(problems).toHaveLength(5);
-    expect(problems[0]).toContain('Expected v0.1.0');
-    expect(problems.join('\n')).toMatch(/private.*\n.*access.*\n.*repository.*\n.*## 0\.1\.0/);
+    expect(problems[0]).toContain('Expected v0.2.0');
+    expect(problems.join('\n')).toMatch(/private.*\n.*access.*\n.*repository.*\n.*## 0\.2\.0/);
   });
 
   it('rejects a version that is not plain x.y.z', () => {
@@ -53,7 +53,7 @@ describe('release', () => {
   it('exits 0 for the matching tag and 1 for any other tag', () => {
     const ok = runCheck(tag);
     expect(ok.status).toBe(0);
-    expect(ok.stdout).toContain(`Release check passed for @sprintsynergy/playwright-migrate@0.1.0`);
+    expect(ok.stdout).toContain(`Release check passed for @sprintsynergy/playwright-migrate@0.2.0`);
     const bad = runCheck('v0.1.1');
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain('does not match the package.json version');

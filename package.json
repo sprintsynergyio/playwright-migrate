@@ -1,6 +1,6 @@
 {
   "name": "@sprintsynergy/playwright-migrate",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Convert Selenium (Java, JavaScript, Python) and Cypress (JS, TS) tests to Playwright Test TypeScript, with a report of what could not be converted.",
   "keywords": [
     "playwright",
