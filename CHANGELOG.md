@@ -2,6 +2,21 @@
 
 All notable changes to `@sprintsynergy/playwright-migrate` are listed here. The project follows [Semantic Versioning](https://semver.org). Until 1.0, a minor version can change the command line options and the library API.
 
+## 0.2.0
+
+### Added
+
+- Page objects and helpers in the same file.
+  - A Selenium Java or Python class with no tests, a WebDriver, and only methods whose bodies convert becomes a Playwright class. The constructor takes `page`.
+  - A helper method, a module-level Python function that uses the driver, and `Cypress.Commands.add` become a Playwright fixture when every step in the body converts.
+  - A call to a helper or custom command that is not converted stays in the report. The test is `test.fixme`.
+- Cypress TypeScript (`.ts` and `.tsx`) and Selenium JavaScript (WebDriverJS, `.js`, `.mjs` and `.cjs` that import `selenium-webdriver`). `--from` accepts `cypress-ts` and `selenium-js`.
+- README example of one Selenium Java page object file converted and run with `verify --repeat-each 1`: 1 passed of 1 run.
+
+### Fixed
+
+- The README and `package.json` links that this publish ships. They use `github.com/sprintsynergyio/playwright-migrate`, `https://x.com/sprintsynergyio` and `https://linkedin.com/in/sardar-usman`. The 0.1.0 package on npm still records the previous repository URL.
+
 ## 0.1.0
 
 First release.
