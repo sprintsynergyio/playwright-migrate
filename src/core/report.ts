@@ -7,6 +7,7 @@ import {
   deriveFileStatus,
   deriveStepStatus,
   deriveTestStatus,
+  librarySteps,
 } from './status.js';
 import type { FileStatus, TestStatus } from './status.js';
 import { ExitCode } from './types.js';
@@ -102,7 +103,12 @@ export const TITLE_SEPARATOR = ' > ';
 export function buildFileReport(file: MigrationFile, output: string | null): FileReport {
   const tests = collectTests(file);
   const hooks = collectHooks(file);
-  const allSteps = [...hooks.flatMap((h) => h.steps), ...tests.flatMap((t) => t.test.steps)];
+  const library = librarySteps(file);
+  const allSteps = [
+    ...hooks.flatMap((h) => h.steps),
+    ...tests.flatMap((t) => t.test.steps),
+    ...library,
+  ];
   const allFlags = [...file.fileFlags, ...allSteps.flatMap((s) => s.flags)];
   // Dropped tests are listed and counted as blocked, in source order with the emitted tests.
   const droppedTests: TestReport[] = file.fileFlags.flatMap((f) =>
@@ -147,9 +153,16 @@ export function buildFileReport(file: MigrationFile, output: string | null): Fil
       line: h.span.startLine,
       steps: h.steps.map(stepReport),
     })),
-    fileFlags: file.fileFlags
-      .map(({ level, ruleId, message, line }) => ({ level, ruleId, message, line }))
-      .sort(compareFlags),
+    fileFlags: [
+      ...file.fileFlags.map(({ level, ruleId, message, line }) => ({
+        level,
+        ruleId,
+        message,
+        line,
+      })),
+      // Flags on converted helpers are not inside a test. Keep them in the flat flag list.
+      ...library.flatMap((step) => step.flags),
+    ].sort(compareFlags),
   };
 }
 

@@ -23,6 +23,7 @@ const CASE_IDS = [
   'cart-badge',
   'checkout-complete',
   'login-locked-out',
+  'login-page-object',
   'login-success',
   'sort-products',
 ];
@@ -77,7 +78,9 @@ describe('SauceDemo fixture layout', () => {
             expect(existsSync(spec)).toBe(true);
             const lines = readLf(spec).split('\n');
             expect(lines[0]).toBe(`// Migrated from: ${c.meta.sources[framework]}`);
-            expect(lines[1]).toBe("import { test, expect } from '@playwright/test';");
+            expect(lines[1]).toMatch(
+              /^import \{ (test|test as base), expect(?:, type Page)? \} from '@playwright\/test';$/,
+            );
             expect(lines[2]).toBe('');
           });
 

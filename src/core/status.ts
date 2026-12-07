@@ -1,4 +1,14 @@
-import type { Flag, Hook, MigrationFile, Step, StepStatus, SuiteItem, Test } from './ir.js';
+import type {
+  Flag,
+  Hook,
+  LibraryFunction,
+  MigrationFile,
+  PageObject,
+  Step,
+  StepStatus,
+  SuiteItem,
+  Test,
+} from './ir.js';
 
 export type TestStatus = 'converted' | 'converted_with_warnings' | 'blocked';
 export type FileStatus = TestStatus;
@@ -18,6 +28,23 @@ function statusOfFlags(flags: Flag[]): TestStatus {
 
 function stepFlags(steps: Step[]): Flag[] {
   return steps.flatMap((s) => s.flags);
+}
+
+export function libraryFunctions(file: MigrationFile): LibraryFunction[] {
+  const methods = (file.pageObjects ?? []).flatMap((page: PageObject) => page.methods);
+  return [...(file.helpers ?? []), ...methods];
+}
+
+// Steps inside converted page objects and helpers. They are not inside a test body.
+export function librarySteps(file: MigrationFile): Step[] {
+  return libraryFunctions(file).flatMap((fn) => fn.steps);
+}
+
+// A file whose only converted output is page objects or helpers, with nothing blocked.
+export function isLibraryModule(file: MigrationFile): boolean {
+  if (collectTests(file).length > 0) return false;
+  if (file.fileFlags.some((f) => f.level === 'BLOCK')) return false;
+  return libraryFunctions(file).length > 0;
 }
 
 // setupBlocked is true when code outside every test was dropped with a BLOCK flag (for example
@@ -82,17 +109,17 @@ export function deriveTestStatus(ctx: TestContext): TestStatus {
 
 export function deriveFileStatus(file: MigrationFile): FileStatus {
   const tests = collectTests(file).map(deriveTestStatus);
-  const hookSteps = collectHooks(file).flatMap((h) => h.steps);
+  const outside = [...collectHooks(file).flatMap((h) => h.steps), ...librarySteps(file)];
   if (
     tests.includes('blocked') ||
-    hookSteps.some((s) => deriveStepStatus(s) === 'blocked') ||
+    outside.some((s) => deriveStepStatus(s) === 'blocked') ||
     file.fileFlags.some((f) => f.level === 'BLOCK')
   ) {
     return 'blocked';
   }
   if (
     tests.includes('converted_with_warnings') ||
-    statusOfFlags([...file.fileFlags, ...stepFlags(hookSteps)]) !== 'converted'
+    statusOfFlags([...file.fileFlags, ...stepFlags(outside)]) !== 'converted'
   ) {
     return 'converted_with_warnings';
   }

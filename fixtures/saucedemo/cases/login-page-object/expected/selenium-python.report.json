@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "source": "selenium-python/test_login_page_object.py",
+  "framework": "selenium-python",
+  "status": "converted",
+  "counts": {
+    "tests": 1,
+    "sourceAssertions": 2,
+    "outputExpects": 2,
+    "blockedAssertions": 0,
+    "info": 5,
+    "warn": 0,
+    "block": 0
+  },
+  "tests": [
+    {
+      "title": "TestLoginPageObject > test_logs_in_with_the_page_object",
+      "status": "converted"
+    }
+  ],
+  "flags": [
+    {
+      "level": "INFO",
+      "ruleId": "CORE_PAGE_OBJECT",
+      "line": 5
+    },
+    {
+      "level": "INFO",
+      "ruleId": "CORE_FILL_REPLACES_VALUE",
+      "line": 10
+    },
+    {
+      "level": "INFO",
+      "ruleId": "CORE_FILL_REPLACES_VALUE",
+      "line": 11
+    },
+    {
+      "level": "INFO",
+      "ruleId": "CORE_DRIVER_LIFECYCLE",
+      "line": 17
+    },
+    {
+      "level": "INFO",
+      "ruleId": "CORE_DRIVER_LIFECYCLE",
+      "line": 21
+    }
+  ]
+}

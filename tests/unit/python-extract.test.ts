@@ -333,7 +333,7 @@ describe('selenium-python extractor', () => {
     ].join('\n');
     const r = await convert(text);
     expect(r.flags).toEqual([
-      'BLOCK CORE_UNKNOWN_STATEMENT 3',
+      'INFO CORE_HELPER 3',
       'BLOCK CORE_UNKNOWN_STATEMENT 6',
       'BLOCK CORE_UNSUPPORTED_MEMBER 11',
       'BLOCK CORE_UNSUPPORTED_MEMBER 13',
@@ -348,7 +348,8 @@ describe('selenium-python extractor', () => {
     expect(r.counts.sourceAssertions).toBe(3);
     expect(r.counts.blockedAssertions).toBe(3);
     expect(r.file.sourceTests).toBe(3);
-    expect(r.spec).toContain('// Source lines 3-4:\n//   def login(driver):\n');
+    expect(r.spec).toContain('async function login(page: Page): Promise<void> {');
+    expect(r.spec).toContain("await page.locator('#login-button').click();");
     expect(r.spec).toContain('Class member class TestInner is not converted.');
     expect(r.status).toBe('blocked');
   });

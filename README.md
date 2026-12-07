@@ -74,9 +74,10 @@ npx playwright-migrate verify playwright-migrated
 ## Features
 
 - **Three sources, one target:** Selenium Java (JUnit 5 and TestNG), Selenium Python (pytest and unittest) and Cypress JS, to Playwright Test in TypeScript. See [Sources And Target](#sources-and-target).
+- **Page objects and helpers:** a page object class in the same file becomes a Playwright class, and a helper method or a `Cypress.Commands.add` whose body converts becomes a fixture. A call that is not fully converted stays on the could-not-convert list.
 - **One file or a whole folder:** a folder run mirrors the layout in `--out`, writes one `playwright.config.ts` and one report, and lists files it cannot detect as skipped.
 - **A report per run:** every step is converted, converted with a note, or blocked, with INFO, WARN and BLOCK flags. `migration-report.json` follows [`schemas/migration-report.schema.json`](schemas/migration-report.schema.json).
-- **Blocked patterns:** network intercepts, custom commands, frames, windows and JavaScript executor calls are never guessed. See [Blocked Patterns](#blocked-patterns).
+- **Blocked patterns:** network intercepts, custom commands that are not defined in the file, frames, windows and JavaScript executor calls are never guessed. See [Blocked Patterns](#blocked-patterns).
 - **Safe writes:** `migrate` never overwrites a file without `--force`, and `--dry-run` writes nothing.
 - **CI exit codes:** 0 when nothing is blocked, 2 when at least one test is blocked, 1 on an error.
 - **Library API:** `planMigration`, `writeMigration` and `convertSource`, with type declarations. See [Library Use](#library-use).
@@ -146,7 +147,7 @@ These patterns are never converted. Each one adds a BLOCK flag to the report, an
 ## Known Limits
 
 - Only Cypress JS (`.cy.js` and `.js` specs), Selenium Python and Selenium Java files are read. Cypress TypeScript, Selenium JavaScript and other languages are not.
-- Page objects, shared helpers in other files and Cypress support files are not converted. A call to a custom command or helper is blocked.
+- A page object class, a helper method and a `Cypress.Commands.add` are converted only when they are in the same file and every step in the body converts. A helper or page object in another file, a Cypress support file, and a call to a custom command that is not defined in the file are still blocked. A helper whose body uses a blocked pattern is not converted, and the test that needs it is `test.fixme`.
 - Network stubbing, aliases, sessions, `cy.origin`, `cy.task` and `cy.fixture` are blocked, and so are frames, extra windows and tabs, alerts and JavaScript executor calls.
 - Fixed waits (`cy.wait(ms)`, `time.sleep`, `Thread.sleep`) are kept as `page.waitForTimeout` with a WARN flag, because the condition they wait for is not known.
 - Locators are kept as written. XPath stays XPath, with an INFO flag.

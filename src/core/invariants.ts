@@ -1,6 +1,6 @@
 import type { MigrationFile, Step } from './ir.js';
 import { getRule, isRuleId } from './rules.js';
-import { collectHooks, collectTests, deriveStepStatus } from './status.js';
+import { collectHooks, collectTests, deriveStepStatus, librarySteps } from './status.js';
 
 export class InvariantError extends Error {
   readonly problems: string[];
@@ -16,7 +16,11 @@ export function findInvariantProblems(file: MigrationFile): string[] {
   const problems: string[] = [];
   const tests = collectTests(file);
   const hooks = collectHooks(file);
-  const steps: Step[] = [...hooks.flatMap((h) => h.steps), ...tests.flatMap((t) => t.test.steps)];
+  const steps: Step[] = [
+    ...hooks.flatMap((h) => h.steps),
+    ...tests.flatMap((t) => t.test.steps),
+    ...librarySteps(file),
+  ];
 
   for (const t of tests) {
     if (t.test.name.trim() === '')

@@ -4,11 +4,15 @@
 // becomes a BLOCK file flag that lists the tests and counts the assertions inside it.
 import type { Node } from 'web-tree-sitter';
 import type {
+  CallArg,
   FileFlag,
   Flag,
   HookKind,
+  LibraryFunction,
   Locator,
   MigrationFile,
+  OutputText,
+  PageObject,
   SourceSpan,
   Step,
   SuiteItem,
@@ -32,7 +36,16 @@ import {
   waitResult,
 } from '../selenium/common.js';
 import type { AssertSpec, Found, Value, WaitResult } from '../selenium/common.js';
-import { Blocked, blockedStep, fileFlag, lineOf, makeFlag, named, spanOf } from '../shared.js';
+import {
+  Blocked,
+  blockedStep,
+  fileFlag,
+  lineOf,
+  makeFlag,
+  named,
+  spanOf,
+  withStatus,
+} from '../shared.js';
 
 const unknown = (): Blocked => new Blocked('CORE_UNKNOWN_STATEMENT');
 
@@ -152,12 +165,41 @@ function switchMethod(statement: Node): string | undefined {
   return undefined;
 }
 
-type Scope = { drivers: Set<string>; vars: Map<string, Value> };
+type Scope = {
+  drivers: Set<string>;
+  vars: Map<string, Value>;
+  params: Set<string>;
+  pages: Map<string, string>;
+  helpers: Map<string, number>;
+  pageMethods: Map<string, Map<string, number>>;
+  inLibrary: boolean;
+};
+
+const emptyScope = (pageMethods: Map<string, Map<string, number>>): Scope => ({
+  drivers: new Set(),
+  vars: new Map(),
+  params: new Set(),
+  pages: new Map(),
+  helpers: new Map(),
+  pageMethods,
+  inLibrary: false,
+});
 
 const copyScope = (scope: Scope): Scope => ({
   drivers: new Set(scope.drivers),
   vars: new Map(scope.vars),
+  params: new Set(scope.params),
+  pages: new Map(scope.pages),
+  helpers: new Map(scope.helpers),
+  pageMethods: scope.pageMethods,
+  inLibrary: scope.inLibrary,
 });
+
+const IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const RESERVED = new Set(['page', 'test', 'expect', 'base', 'use', 'constructor']);
+
+const cleanSteps = (steps: Step[]): boolean =>
+  steps.every((step) => step.kind !== 'unknown' && !step.flags.some((f) => f.level === 'BLOCK'));
 
 // Converts one statement of a test or hook body.
 class StatementConverter {
@@ -210,6 +252,74 @@ class StatementConverter {
     throw unknown();
   }
 
+  private paramOf(node: Node | undefined): OutputText | undefined {
+    if (node?.type !== 'identifier' || !this.scope.params.has(node.text)) return undefined;
+    return { param: node.text };
+  }
+
+  private callArg(node: Node | undefined): CallArg | undefined {
+    const text = stringValue(node);
+    if (text !== undefined) return text;
+    const n = numberValue(node);
+    if (n !== undefined) return n;
+    return this.paramOf(node);
+  }
+
+  // A call to a converted helper or page-object method. Undefined when this call is not one.
+  private libraryCall(node: Node): Step | undefined {
+    const object = node.childForFieldName('object');
+    const name = methodName(node);
+    const list = args(node);
+    if (!IDENT.test(name) || RESERVED.has(name)) return undefined;
+    const values = list.map((arg) => this.callArg(arg));
+    if (values.some((value) => value === undefined)) return undefined;
+    const callArgs = values as CallArg[];
+    const receiver =
+      !object || object.type === 'this'
+        ? undefined
+        : object.type === 'identifier'
+          ? object.text
+          : undefined;
+    if (!object || object.type === 'this') {
+      const arity = this.scope.helpers.get(name);
+      if (arity === undefined || arity !== list.length) return undefined;
+      return withStatus({
+        kind: 'call',
+        name,
+        args: callArgs,
+        span: this.span,
+        flags: [],
+        ...(this.scope.inLibrary ? { passPage: true } : {}),
+      });
+    }
+    if (!receiver || RESERVED.has(receiver)) return undefined;
+    const className = this.scope.pages.get(receiver);
+    const arity = className ? this.scope.pageMethods.get(className)?.get(name) : undefined;
+    if (className === undefined || arity !== list.length) return undefined;
+    return withStatus({
+      kind: 'call',
+      name,
+      receiver,
+      args: callArgs,
+      span: this.span,
+      flags: [],
+    });
+  }
+
+  private pageConstruction(node: Node): string | undefined {
+    if (node.type !== 'object_creation_expression') return undefined;
+    const className = typeOf(node);
+    if (!this.scope.pageMethods.has(className)) return undefined;
+    const list = args(node);
+    if (list.length !== 1) return undefined;
+    try {
+      if (this.evaluate(list[0]!).kind !== 'driver') return undefined;
+    } catch {
+      return undefined;
+    }
+    return className;
+  }
+
   private evaluateNew(node: Node): Value {
     const list = args(node);
     if (isNew(node, 'WebDriverWait')) {
@@ -233,8 +343,13 @@ class StatementConverter {
     const kind = BY_NAMES[methodName(node)];
     const [arg, ...rest] = args(node);
     const text = stringValue(arg);
-    if (!kind || text === undefined || rest.length > 0) throw unknown();
-    return byLocator(kind, text, lineOf(node));
+    if (!kind || rest.length > 0) throw unknown();
+    if (text !== undefined) return byLocator(kind, text, lineOf(node));
+    const param = this.paramOf(arg);
+    if (param && kind === 'css') {
+      return { locator: { strategy: 'css', value: param, chain: [] }, notes: [] };
+    }
+    throw unknown();
   }
 
   // list.get(n), or list.get(list.size() - 1) for the last element.
@@ -388,6 +503,11 @@ class StatementConverter {
       const stored = makeFlag('CORE_STORED_ELEMENT', this.span.startLine);
       return [assertStep(wait.spec, this.span, 'wait', target === 'page' ? [] : [stored])];
     }
+    const className = this.pageConstruction(right);
+    if (className && IDENT.test(key) && !RESERVED.has(key)) {
+      this.scope.pages.set(key, className);
+      return [withStatus({ kind: 'bind', variable: key, className, span: this.span, flags: [] })];
+    }
     const value = this.evaluate(right);
     if (value.kind === 'wait') {
       this.scope.vars.set(key, value);
@@ -416,7 +536,11 @@ class StatementConverter {
     if (isAssertCall(node)) throw new Blocked('CORE_UNSUPPORTED_ASSERTION', { detail: name });
     const wait = this.waitCall(node);
     if (wait) return [this.waitStep(wait)];
-    if (!object) throw unknown();
+    if (!object) {
+      const library = this.libraryCall(node);
+      if (library) return [library];
+      throw unknown();
+    }
     if (object.type === 'method_invocation' && methodName(object) === 'switchTo') {
       throw new Blocked(
         ['frame', 'defaultContent', 'parentFrame'].includes(name) ? 'CORE_FRAME' : 'CORE_WINDOW',
@@ -434,6 +558,8 @@ class StatementConverter {
       const note = makeFlag('CORE_CLICKABLE_WAIT_REMOVED', this.span.startLine);
       return [this.elementAction(inline.clickable, name, list, [note])];
     }
+    const library = this.libraryCall(node);
+    if (library) return [library];
     const base = this.evaluate(object);
     if (base.kind === 'driver') return [this.driverCall(name, list)];
     if (base.kind === 'element') return [this.elementAction(base.found, name, list, [])];
@@ -479,7 +605,7 @@ class StatementConverter {
   private driverCall(name: string, list: Node[]): Step {
     switch (name) {
       case 'get': {
-        const url = stringValue(list[0]);
+        const url = stringValue(list[0]) ?? this.paramOf(list[0]);
         if (list.length !== 1 || url === undefined) throw unknown();
         return navigateStep('goto', this.span, url);
       }
@@ -499,7 +625,7 @@ class StatementConverter {
       return actionStep({ kind: 'action', action: name, target }, this.span, flags);
     }
     if (name === 'sendKeys' && list.length === 1) {
-      const text = stringValue(list[0]);
+      const text = stringValue(list[0]) ?? this.paramOf(list[0]);
       if (text !== undefined) {
         const fill = makeFlag('CORE_FILL_REPLACES_VALUE', this.span.startLine);
         return actionStep({ kind: 'action', action: 'fill', target, value: text }, this.span, [
@@ -642,7 +768,7 @@ class StatementConverter {
 function navigateStep(
   action: 'goto' | 'reload' | 'back' | 'forward',
   span: SourceSpan,
-  url?: string,
+  url?: OutputText,
 ): Step {
   const step = { kind: 'navigate' as const, action, span, flags: [], status: 'converted' as const };
   return url === undefined ? step : { ...step, url };
@@ -785,13 +911,147 @@ function isDriverField(member: Node): boolean {
 const isComment = (node: Node): boolean =>
   node.type === 'line_comment' || node.type === 'block_comment';
 
-function classItem(node: Node, ctx: Context): SuiteItem {
+const STRING_TYPES = new Set(['String', 'CharSequence']);
+const NUMBER_TYPES = new Set([
+  'int',
+  'long',
+  'double',
+  'float',
+  'Integer',
+  'Long',
+  'Double',
+  'Float',
+]);
+
+// String and number parameters only. A WebDriver parameter is not a value the test passes.
+function readUserParams(method: Node): LibraryFunction['params'] | undefined {
+  const params = method.childForFieldName('parameters');
+  const list = params ? named(params) : [];
+  const out: LibraryFunction['params'] = [];
+  for (const param of list) {
+    if (param.type !== 'formal_parameter') return undefined;
+    const name = param.childForFieldName('name')?.text ?? '';
+    const type = typeOf(param);
+    if (!IDENT.test(name) || RESERVED.has(name)) return undefined;
+    if (STRING_TYPES.has(type)) out.push({ name, type: 'string' });
+    else if (NUMBER_TYPES.has(type)) out.push({ name, type: 'number' });
+    else return undefined;
+  }
+  return out;
+}
+
+// A void method whose body converts with no blocked step. Undefined when it is not a safe helper.
+function tryHelperMethod(
+  member: Node,
+  scope: Scope,
+  counters: Counters,
+): LibraryFunction | undefined {
+  if (member.type !== 'method_declaration' || isTestMethod(member)) return undefined;
+  if (annotations(member).length > 0) return undefined;
+  const name = nameOf(member);
+  if (!IDENT.test(name) || RESERVED.has(name)) return undefined;
+  if (member.childForFieldName('type')?.text !== 'void') return undefined;
+  const params = readUserParams(member);
+  const body = member.childForFieldName('body');
+  if (!params || !body) return undefined;
+  const local: Counters = { assertions: 0, statements: 0 };
+  const methodScope = copyScope(scope);
+  methodScope.params = new Set(params.map((p) => p.name));
+  methodScope.inLibrary = true;
+  const steps = bodySteps(body, methodScope, local);
+  if (!cleanSteps(steps)) return undefined;
+  counters.assertions += local.assertions;
+  counters.statements += local.statements;
+  return { name, params, steps, span: spanOf(member) };
+}
+
+// Constructor that only stores the WebDriver argument on a field.
+function bindsDriver(ctor: Node, scope: Scope): boolean {
+  const params = ctor.childForFieldName('parameters');
+  const list = params ? named(params) : [];
+  const param = list[0];
+  if (list.length !== 1 || param?.type !== 'formal_parameter') return false;
+  if (!DRIVER_TYPES.includes(typeOf(param))) return false;
+  const paramName = param.childForFieldName('name')?.text ?? '';
+  const body = ctor.childForFieldName('body');
+  if (!body) return false;
+  const statements = named(body).filter((s) => !isComment(s));
+  for (const statement of statements) {
+    const expr = expressionOf(statement);
+    const left = expr?.childForFieldName('left');
+    const right = expr?.childForFieldName('right');
+    if (
+      expr?.type !== 'assignment_expression' ||
+      expr.childForFieldName('operator')?.type !== '='
+    ) {
+      return false;
+    }
+    if (!left || right?.type !== 'identifier' || right.text !== paramName) return false;
+    scope.drivers.add(keyOf(left));
+  }
+  return scope.drivers.size > 0;
+}
+
+// A class with no tests, a driver, and only safe methods. Undefined when it is not one.
+function tryPageObject(
+  node: Node,
+  ctx: Context,
+  pageMethods: Map<string, Map<string, number>>,
+): PageObject | undefined {
+  if (node.type !== 'class_declaration' || findTests(node, []).length > 0) return undefined;
+  if (annotations(node).some((a) => !SKIP_ANNOTATIONS.includes(a.name))) return undefined;
+  const name = nameOf(node);
+  if (!IDENT.test(name) || RESERVED.has(name)) return undefined;
+  const body = node.childForFieldName('body');
+  if (!body) return undefined;
+  const members = named(body).filter((m) => !isComment(m));
+  const ctors = members.filter((m) => m.type === 'constructor_declaration');
+  if (ctors.length > 1) return undefined;
+  const scope = emptyScope(pageMethods);
+  for (const member of members) {
+    if (isDriverField(member)) {
+      if (DRIVER_TYPES.includes(typeOf(member))) {
+        for (const d of named(member).filter((n) => n.type === 'variable_declarator')) {
+          scope.drivers.add(nameOf(d));
+        }
+      }
+      continue;
+    }
+    if (member.type === 'constructor_declaration') continue;
+    if (member.type !== 'method_declaration') return undefined;
+  }
+  const ctor = ctors[0];
+  if (ctor && !bindsDriver(ctor, scope)) return undefined;
+  if (scope.drivers.size === 0) return undefined;
+  const local: Counters = { assertions: 0, statements: 0 };
+  const methods: LibraryFunction[] = [];
+  for (const member of members) {
+    if (member.type !== 'method_declaration') continue;
+    const method = tryHelperMethod(member, scope, local);
+    if (!method) return undefined;
+    methods.push(method);
+  }
+  if (methods.length === 0) return undefined;
+  pageMethods.set(name, new Map(methods.map((method) => [method.name, method.params.length])));
+  ctx.counters.assertions += local.assertions;
+  ctx.counters.statements += local.statements;
+  ctx.fileFlags.push(fileFlag('CORE_PAGE_OBJECT', node, { name }));
+  return { name, methods, span: spanOf(node) };
+}
+
+function classItem(
+  node: Node,
+  ctx: Context,
+  pageMethods: Map<string, Map<string, number>>,
+  helpers: LibraryFunction[],
+): SuiteItem {
   const name = nameOf(node);
   const classAnnotations = annotations(node);
   const skipped = classAnnotations.some((a) => SKIP_ANNOTATIONS.includes(a.name));
   const body = node.childForFieldName('body');
   const members = body ? named(body).filter((m) => !isComment(m)) : [];
-  const scope: Scope = { drivers: new Set(), vars: new Map() };
+  const scope = emptyScope(pageMethods);
+  const helperNodes = new Set<Node>();
   for (const member of members) {
     if (member.type === 'field_declaration' && isDriverField(member)) {
       if (DRIVER_TYPES.includes(typeOf(member))) {
@@ -800,6 +1060,14 @@ function classItem(node: Node, ctx: Context): SuiteItem {
         }
       }
     }
+  }
+  for (const member of members) {
+    const helper = tryHelperMethod(member, scope, ctx.counters);
+    if (!helper) continue;
+    helpers.push(helper);
+    scope.helpers.set(helper.name, helper.params.length);
+    helperNodes.add(member);
+    ctx.fileFlags.push(fileFlag('CORE_HELPER', member, { name: helper.name }));
   }
   // Hooks run first, so names they bind (driver, wait) are known in every test.
   const hooks = new Map<Node, SuiteItem>();
@@ -820,7 +1088,7 @@ function classItem(node: Node, ctx: Context): SuiteItem {
       items.push(hook);
       continue;
     }
-    if (isDriverField(member)) continue;
+    if (isDriverField(member) || helperNodes.has(member)) continue;
     if (isTestMethod(member)) {
       const read = readTestAnnotations(annotations(member), nameOf(member));
       const methodBody = member.childForFieldName('body');
@@ -851,9 +1119,20 @@ const IGNORED = ['package_declaration', 'import_declaration', 'line_comment', 'b
 // Builds the IR for one Selenium Java file. root is the program node of the syntax tree.
 export function extractSeleniumJava(root: Node, sourcePath: string): MigrationFile {
   const ctx: Context = { counters: { assertions: 0, statements: 0 }, fileFlags: [] };
-  const items: SuiteItem[] = [];
+  const pageMethods = new Map<string, Map<string, number>>();
+  const pageObjects: PageObject[] = [];
+  const helpers: LibraryFunction[] = [];
+  const consumed = new Set<Node>();
   for (const statement of named(root)) {
     if (IGNORED.includes(statement.type)) continue;
+    const page = tryPageObject(statement, ctx, pageMethods);
+    if (!page) continue;
+    pageObjects.push(page);
+    consumed.add(statement);
+  }
+  const items: SuiteItem[] = [];
+  for (const statement of named(root)) {
+    if (IGNORED.includes(statement.type) || consumed.has(statement)) continue;
     const classAnnotations = statement.type === 'class_declaration' ? annotations(statement) : [];
     const plainClass = classAnnotations.every((a) => SKIP_ANNOTATIONS.includes(a.name));
     if (
@@ -861,7 +1140,7 @@ export function extractSeleniumJava(root: Node, sourcePath: string): MigrationFi
       plainClass &&
       findTests(statement, []).length > 0
     ) {
-      items.push(classItem(statement, ctx));
+      items.push(classItem(statement, ctx, pageMethods, helpers));
     } else {
       drop(ctx, statement, [], 'CORE_UNKNOWN_STATEMENT');
     }
@@ -874,5 +1153,7 @@ export function extractSeleniumJava(root: Node, sourcePath: string): MigrationFi
     sourceAssertions: ctx.counters.assertions,
     sourceStatements: ctx.counters.statements,
     sourceTests: findTests(root, []).length,
+    ...(pageObjects.length > 0 ? { pageObjects } : {}),
+    ...(helpers.length > 0 ? { helpers } : {}),
   };
 }

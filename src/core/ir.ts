@@ -10,9 +10,16 @@ export type Flag = { level: FlagLevel; ruleId: RuleId; message: string; line: nu
 
 export type StepStatus = 'converted' | 'converted_with_note' | 'blocked';
 
+// A string copied into the output. A plain string is quoted. `{ param }` is a helper parameter.
+export type OutputText = string | { readonly param: string };
+
 export type LocatorStrategy = 'css' | 'xpath' | 'text' | 'role';
-export type LocatorOptions = { name?: string; exact?: boolean };
-export type LocatorBase = { strategy: LocatorStrategy; value: string; options?: LocatorOptions };
+export type LocatorOptions = { name?: OutputText; exact?: boolean };
+export type LocatorBase = {
+  strategy: LocatorStrategy;
+  value: OutputText;
+  options?: LocatorOptions;
+};
 export type LocatorChainItem =
   | ({ kind: 'locator' } & LocatorBase)
   | { kind: 'nth'; index: number }
@@ -26,7 +33,7 @@ type StepBase = { span: SourceSpan; status: StepStatus; flags: Flag[] };
 export type NavigateStep = StepBase & {
   kind: 'navigate';
   action: 'goto' | 'reload' | 'back' | 'forward';
-  url?: string;
+  url?: OutputText;
 };
 
 export type ActionKind =
@@ -46,11 +53,13 @@ export type SelectValue =
   | { by: 'label'; value: string }
   | { by: 'index'; index: number };
 
+export type CallArg = OutputText | number;
+
 export type ActionStep = StepBase & {
   kind: 'action';
   action: ActionKind;
   target: Locator;
-  value?: string;
+  value?: OutputText;
   select?: SelectValue;
 };
 
@@ -76,7 +85,7 @@ export type AssertStep = StepBase & {
   kind: 'assert';
   assertion: AssertionKind;
   target: Locator | 'page';
-  expected?: string | number;
+  expected?: OutputText | number;
   attribute?: string;
   negated: boolean;
   // 'assertion' when it comes from a source assertion; 'wait' when a wait became an assertion.
@@ -98,7 +107,52 @@ export type RemovedStep = StepBase & { kind: 'removed'; reason: RemovedReason };
 // A blocked statement. assertionCount is the number of source assertions inside it.
 export type UnknownStep = StepBase & { kind: 'unknown'; assertionCount: number };
 
-export type Step = NavigateStep | ActionStep | AssertStep | WaitStep | RemovedStep | UnknownStep;
+// A call to a converted helper or page-object method.
+// passPage is true inside another helper, where the callee is a function and takes the page.
+// A test calls a helper fixture, so passPage is omitted and the page is injected.
+export type CallStep = StepBase & {
+  kind: 'call';
+  name: string;
+  receiver?: string;
+  args: CallArg[];
+  passPage?: boolean;
+};
+
+// const name = new ClassName(page)
+export type BindStep = StepBase & {
+  kind: 'bind';
+  variable: string;
+  className: string;
+};
+
+export type Step =
+  | NavigateStep
+  | ActionStep
+  | AssertStep
+  | WaitStep
+  | RemovedStep
+  | UnknownStep
+  | CallStep
+  | BindStep;
+
+export type HelperParam = { name: string; type: 'string' | 'number' };
+
+// A helper function or one method of a page object. Steps use the page (or this.page).
+export type LibraryFunction = {
+  name: string;
+  params: HelperParam[];
+  steps: Step[];
+  span: SourceSpan;
+};
+
+export type PageObject = {
+  name: string;
+  methods: LibraryFunction[];
+  span: SourceSpan;
+};
+
+// A class or helper defined in another converted file. `from` is a relative import path.
+export type ExternalRef = { names: string[]; from: string };
 
 export type HookKind = 'beforeEach' | 'afterEach' | 'beforeAll' | 'afterAll';
 export type Hook = { kind: HookKind; steps: Step[]; span: SourceSpan };
@@ -131,4 +185,11 @@ export type MigrationFile = {
   sourceStatements: number;
   // Number of tests in the source, counted by the extractor: emitted tests plus dropped tests.
   sourceTests: number;
+  // Page objects and helpers converted from this file. Omitted when the file has none.
+  pageObjects?: PageObject[];
+  helpers?: LibraryFunction[];
+  // Import of an extended `test` from a converted Cypress support file.
+  fixtureFrom?: string;
+  // Page object classes imported from other converted files.
+  imports?: ExternalRef[];
 };

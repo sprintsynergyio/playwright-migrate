@@ -5,11 +5,15 @@
 // inside it.
 import type { Node } from 'web-tree-sitter';
 import type {
+  CallArg,
   FileFlag,
   Flag,
   HookKind,
+  LibraryFunction,
   Locator,
   MigrationFile,
+  OutputText,
+  PageObject,
   SourceSpan,
   Step,
   SuiteItem,
@@ -33,7 +37,16 @@ import {
   waitResult,
 } from '../selenium/common.js';
 import type { AssertSpec, Found, Value, WaitResult } from '../selenium/common.js';
-import { Blocked, blockedStep, fileFlag, lineOf, makeFlag, named, spanOf } from '../shared.js';
+import {
+  Blocked,
+  blockedStep,
+  fileFlag,
+  lineOf,
+  makeFlag,
+  named,
+  spanOf,
+  withStatus,
+} from '../shared.js';
 
 const unknown = (): Blocked => new Blocked('CORE_UNKNOWN_STATEMENT');
 
@@ -158,12 +171,46 @@ function switchMethod(statement: Node): string | undefined {
 }
 
 // Names bound to a driver, a wait object or a stored element. Keys are identifiers or self.x.
-type Scope = { drivers: Set<string>; vars: Map<string, Value> };
+type Scope = {
+  drivers: Set<string>;
+  vars: Map<string, Value>;
+  params: Set<string>;
+  pages: Map<string, string>;
+  helpers: Map<string, number>;
+  pageMethods: Map<string, Map<string, number>>;
+  inLibrary: boolean;
+};
+
+function emptyScope(
+  drivers: Iterable<string>,
+  pageMethods: Map<string, Map<string, number>>,
+): Scope {
+  return {
+    drivers: new Set(drivers),
+    vars: new Map(),
+    params: new Set(),
+    pages: new Map(),
+    helpers: new Map(),
+    pageMethods,
+    inLibrary: false,
+  };
+}
 
 const copyScope = (scope: Scope): Scope => ({
   drivers: new Set(scope.drivers),
   vars: new Map(scope.vars),
+  params: new Set(scope.params),
+  pages: new Map(scope.pages),
+  helpers: new Map(scope.helpers),
+  pageMethods: scope.pageMethods,
+  inLibrary: scope.inLibrary,
 });
+
+const IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const RESERVED = new Set(['page', 'test', 'expect', 'base', 'use', 'constructor', 'self']);
+
+const cleanSteps = (steps: Step[]): boolean =>
+  steps.every((step) => step.kind !== 'unknown' && !step.flags.some((f) => f.level === 'BLOCK'));
 
 // Converts one statement of a test or hook body.
 class StatementConverter {
@@ -206,6 +253,89 @@ class StatementConverter {
       default:
         throw unknown();
     }
+  }
+
+  private paramOf(node: Node | undefined): OutputText | undefined {
+    if (node?.type !== 'identifier' || !this.scope.params.has(node.text)) return undefined;
+    return { param: node.text };
+  }
+
+  private callArg(node: Node | undefined): CallArg | undefined {
+    const text = stringValue(node);
+    if (text !== undefined) return text;
+    const n = numberValue(node);
+    if (n !== undefined) return n;
+    return this.paramOf(node);
+  }
+
+  private isDriverNode(node: Node | undefined): boolean {
+    if (!node) return false;
+    try {
+      return this.evaluate(node).kind === 'driver';
+    } catch {
+      return false;
+    }
+  }
+
+  private libraryCall(
+    node: Node,
+    positional: Node[],
+    keywords: Map<string, Node>,
+  ): Step | undefined {
+    if (keywords.size > 0) return undefined;
+    const call = methodCall(node);
+    const fn = node.childForFieldName('function');
+    let name: string | undefined;
+    let receiver: string | undefined;
+    let list = positional;
+    if (!call && fn?.type === 'identifier') {
+      name = fn.text;
+      if (this.isDriverNode(list[0])) list = list.slice(1);
+    } else if (call && call.object.text === 'self') {
+      name = call.method;
+    } else if (call && call.object.type === 'identifier') {
+      receiver = call.object.text;
+      name = call.method;
+    } else return undefined;
+    if (!name || !IDENT.test(name) || RESERVED.has(name)) return undefined;
+    const values = list.map((arg) => this.callArg(arg));
+    if (values.some((value) => value === undefined)) return undefined;
+    const args = values as CallArg[];
+    if (!receiver) {
+      const arity = this.scope.helpers.get(name);
+      if (arity === undefined || arity !== list.length) return undefined;
+      return withStatus({
+        kind: 'call',
+        name,
+        args,
+        span: this.span,
+        flags: [],
+        ...(this.scope.inLibrary ? { passPage: true } : {}),
+      });
+    }
+    if (RESERVED.has(receiver)) return undefined;
+    const className = this.scope.pages.get(receiver);
+    const arity = className ? this.scope.pageMethods.get(className)?.get(name) : undefined;
+    if (!className || arity !== list.length) return undefined;
+    return withStatus({
+      kind: 'call',
+      name,
+      receiver,
+      args,
+      span: this.span,
+      flags: [],
+    });
+  }
+
+  private pageNew(node: Node): string | undefined {
+    if (node.type !== 'call') return undefined;
+    const fn = node.childForFieldName('function');
+    if (fn?.type !== 'identifier' || !this.scope.pageMethods.has(fn.text)) return undefined;
+    const { positional, keywords } = callArgs(node);
+    if (keywords.size > 0 || positional.length !== 1 || !this.isDriverNode(positional[0])) {
+      return undefined;
+    }
+    return fn.text;
   }
 
   private evaluateName(node: Node): Value {
@@ -372,6 +502,11 @@ class StatementConverter {
       const stored = makeFlag('CORE_STORED_ELEMENT', this.span.startLine);
       return [assertStep(wait.spec, this.span, 'wait', target === 'page' ? [] : [stored])];
     }
+    const className = this.pageNew(right);
+    if (className && left.type === 'identifier' && IDENT.test(key) && !RESERVED.has(key)) {
+      this.scope.pages.set(key, className);
+      return [withStatus({ kind: 'bind', variable: key, className, span: this.span, flags: [] })];
+    }
     const value = this.evaluate(right);
     if (value.kind === 'wait') {
       this.scope.vars.set(key, value);
@@ -398,6 +533,8 @@ class StatementConverter {
     if (isSelfAssert(node)) return [this.selfAssert(node)];
     const wait = this.waitCall(node);
     if (wait) return [this.waitStep(wait)];
+    const library = this.libraryCall(node, positional, keywords);
+    if (library) return [library];
     const call = methodCall(node);
     if (!call) throw unknown();
     if (
@@ -432,7 +569,7 @@ class StatementConverter {
     if (keywords.size > 0) throw unknown();
     switch (method) {
       case 'get': {
-        const url = stringValue(args[0]);
+        const url = stringValue(args[0]) ?? this.paramOf(args[0]);
         if (args.length !== 1 || url === undefined) throw unknown();
         return actionlessNavigate('goto', span, url);
       }
@@ -475,7 +612,7 @@ class StatementConverter {
       return actionStep({ kind: 'action', action: method, target }, this.span, flags);
     }
     if (method === 'send_keys' && args.length === 1) {
-      const text = stringValue(args[0]);
+      const text = stringValue(args[0]) ?? this.paramOf(args[0]);
       if (text !== undefined) {
         const fill = makeFlag('CORE_FILL_REPLACES_VALUE', this.span.startLine);
         return actionStep({ kind: 'action', action: 'fill', target, value: text }, this.span, [
@@ -642,7 +779,7 @@ class StatementConverter {
 function actionlessNavigate(
   action: 'goto' | 'reload' | 'back' | 'forward',
   span: SourceSpan,
-  url?: string,
+  url?: OutputText,
 ): Step {
   const step = { kind: 'navigate' as const, action, span, flags: [], status: 'converted' as const };
   return url === undefined ? step : { ...step, url };
@@ -840,7 +977,117 @@ function testItem(
   return { type: 'test', test: { name: nameOf(definition), skipped, steps, span: spanOf(node) } };
 }
 
-function classItem(node: Node, ctx: Context): SuiteItem | undefined {
+function readPythonParams(
+  definition: Node,
+  driverNames: Set<string>,
+): { params: LibraryFunction['params']; driverParam: boolean } | undefined {
+  const names = parameterNames(definition);
+  if (!names || names.length === 0) return undefined;
+  let rest = names;
+  let driverParam = false;
+  if (names[0] === 'self') rest = names.slice(1);
+  else if (names[0] && driverNames.has(names[0])) {
+    rest = names.slice(1);
+    driverParam = true;
+  }
+  if (rest.some((name) => !IDENT.test(name) || RESERVED.has(name))) return undefined;
+  return { params: rest.map((name) => ({ name, type: 'string' as const })), driverParam };
+}
+
+function tryPythonFunction(
+  node: Node,
+  scope: Scope,
+  counters: Counters,
+  requireSelf: boolean,
+): LibraryFunction | undefined {
+  const { decorators, definition } = unwrap(node);
+  if (definition.type !== 'function_definition' || decorators.length > 0) return undefined;
+  const name = nameOf(definition);
+  if (!IDENT.test(name) || RESERVED.has(name) || name === '__init__' || /^test/.test(name)) {
+    return undefined;
+  }
+  if (HOOK_METHODS[name]) return undefined;
+  const read = readPythonParams(definition, scope.drivers);
+  const body = definition.childForFieldName('body');
+  if (!read || !body) return undefined;
+  const names = parameterNames(definition) ?? [];
+  if (requireSelf && names[0] !== 'self') return undefined;
+  const local: Counters = { assertions: 0, statements: 0 };
+  const methodScope = copyScope(scope);
+  methodScope.params = new Set(read.params.map((p) => p.name));
+  methodScope.inLibrary = true;
+  if (read.driverParam && names[0]) methodScope.drivers.add(names[0]);
+  const steps = bodySteps(body, methodScope, local);
+  if (!cleanSteps(steps)) return undefined;
+  counters.assertions += local.assertions;
+  counters.statements += local.statements;
+  return { name, params: read.params, steps, span: spanOf(node) };
+}
+
+// __init__(self, driver) that only stores the driver on self.
+function bindsPythonDriver(node: Node, scope: Scope): boolean {
+  const { decorators, definition } = unwrap(node);
+  if (definition.type !== 'function_definition' || decorators.length > 0) return false;
+  if (nameOf(definition) !== '__init__') return false;
+  const names = parameterNames(definition);
+  const body = definition.childForFieldName('body');
+  if (!names || names[0] !== 'self' || names.length !== 2 || !body) return false;
+  const param = names[1]!;
+  const statements = named(body).filter((s) => !isNoOp(s));
+  for (const statement of statements) {
+    const expr = expressionOf(statement);
+    if (expr?.type !== 'assignment') return false;
+    const left = expr.childForFieldName('left');
+    const right = expr.childForFieldName('right');
+    if (left?.type !== 'attribute' || left.childForFieldName('object')?.text !== 'self')
+      return false;
+    if (right?.type !== 'identifier' || right.text !== param) return false;
+    scope.drivers.add(left.text);
+  }
+  return scope.drivers.size > 0;
+}
+
+function tryPythonPage(
+  node: Node,
+  ctx: Context,
+  pageMethods: Map<string, Map<string, number>>,
+): PageObject | undefined {
+  const { decorators, definition } = unwrap(node);
+  if (definition.type !== 'class_definition' || decorators.length > 0 || isTestClass(definition)) {
+    return undefined;
+  }
+  const name = nameOf(definition);
+  if (!IDENT.test(name) || RESERVED.has(name)) return undefined;
+  const body = definition.childForFieldName('body');
+  if (!body) return undefined;
+  const members = named(body).filter((m) => !isNoOp(m));
+  const scope = emptyScope([], pageMethods);
+  const inits = members.filter((m) => nameOf(unwrap(m).definition) === '__init__');
+  if (inits.length > 1) return undefined;
+  if (inits[0] && !bindsPythonDriver(inits[0], scope)) return undefined;
+  if (scope.drivers.size === 0) return undefined;
+  const local: Counters = { assertions: 0, statements: 0 };
+  const methods: LibraryFunction[] = [];
+  for (const member of members) {
+    if (nameOf(unwrap(member).definition) === '__init__') continue;
+    const method = tryPythonFunction(member, scope, local, true);
+    if (!method) return undefined;
+    methods.push(method);
+  }
+  if (methods.length === 0) return undefined;
+  pageMethods.set(name, new Map(methods.map((method) => [method.name, method.params.length])));
+  ctx.counters.assertions += local.assertions;
+  ctx.counters.statements += local.statements;
+  ctx.fileFlags.push(fileFlag('CORE_PAGE_OBJECT', node, { name }));
+  return { name, methods, span: spanOf(node) };
+}
+
+function classItem(
+  node: Node,
+  ctx: Context,
+  pageMethods: Map<string, Map<string, number>>,
+  helpers: LibraryFunction[],
+): SuiteItem | undefined {
   const { decorators, definition } = unwrap(node);
   const { skipped, ok } = readDecorators(decorators);
   const body = definition.childForFieldName('body');
@@ -849,7 +1096,7 @@ function classItem(node: Node, ctx: Context): SuiteItem | undefined {
     drop(ctx, node, [], 'CORE_UNKNOWN_STATEMENT');
     return undefined;
   }
-  const scope: Scope = { drivers: new Set(ctx.drivers), vars: new Map() };
+  const scope = emptyScope(ctx.drivers, pageMethods);
   const members = named(body).filter((m) => !isNoOp(m));
   // Hooks run first, so names they bind (self.driver, self.wait) are known in every test.
   const hooks = new Map<Node, SuiteItem>();
@@ -863,6 +1110,16 @@ function classItem(node: Node, ctx: Context): SuiteItem | undefined {
     const steps = bodySteps(methodBody, scope, ctx.counters);
     hooks.set(member, { type: 'hook', hook: { kind, steps, span: spanOf(member) } });
   }
+  const helperNodes = new Set<Node>();
+  for (const member of members) {
+    if (hooks.has(member)) continue;
+    const helper = tryPythonFunction(member, scope, ctx.counters, true);
+    if (!helper) continue;
+    helpers.push(helper);
+    scope.helpers.set(helper.name, helper.params.length);
+    helperNodes.add(member);
+    ctx.fileFlags.push(fileFlag('CORE_HELPER', member, { name: helper.name }));
+  }
   const items: SuiteItem[] = [];
   for (const member of members) {
     const hook = hooks.get(member);
@@ -870,6 +1127,7 @@ function classItem(node: Node, ctx: Context): SuiteItem | undefined {
       items.push(hook);
       continue;
     }
+    if (helperNodes.has(member)) continue;
     const { definition: method } = unwrap(member);
     const methodName = nameOf(method);
     if (method.type === 'function_definition' && /^test/.test(methodName)) {
@@ -902,8 +1160,28 @@ export function extractSeleniumPython(root: Node, sourcePath: string): Migration
     if (isDriverFixture(decorators, definition)) ctx.drivers.add(nameOf(definition));
   }
   const items: SuiteItem[] = [];
-  const moduleScope: Scope = { drivers: ctx.drivers, vars: new Map() };
+  const pageMethods = new Map<string, Map<string, number>>();
+  const pageObjects: PageObject[] = [];
+  const helpers: LibraryFunction[] = [];
+  const consumed = new Set<Node>();
   for (const statement of statements) {
+    const page = tryPythonPage(statement, ctx, pageMethods);
+    if (!page) continue;
+    pageObjects.push(page);
+    consumed.add(statement);
+  }
+  const moduleScope = emptyScope(ctx.drivers, pageMethods);
+  for (const statement of statements) {
+    if (consumed.has(statement)) continue;
+    const helper = tryPythonFunction(statement, moduleScope, ctx.counters, false);
+    if (!helper) continue;
+    helpers.push(helper);
+    moduleScope.helpers.set(helper.name, helper.params.length);
+    consumed.add(statement);
+    ctx.fileFlags.push(fileFlag('CORE_HELPER', statement, { name: helper.name }));
+  }
+  for (const statement of statements) {
+    if (consumed.has(statement)) continue;
     const { decorators, definition } = unwrap(statement);
     if (isDriverFixture(decorators, definition)) {
       ctx.fileFlags.push(fileFlag('CORE_DRIVER_LIFECYCLE', statement));
@@ -913,7 +1191,7 @@ export function extractSeleniumPython(root: Node, sourcePath: string): Migration
       const item = testItem(statement, moduleScope, [], ctx, false);
       if (item) items.push(item);
     } else if (isTestClass(definition)) {
-      const item = classItem(statement, ctx);
+      const item = classItem(statement, ctx, pageMethods, helpers);
       if (item) items.push(item);
     } else {
       drop(ctx, statement, [], 'CORE_UNKNOWN_STATEMENT');
@@ -927,5 +1205,7 @@ export function extractSeleniumPython(root: Node, sourcePath: string): Migration
     sourceAssertions: ctx.counters.assertions,
     sourceStatements: ctx.counters.statements,
     sourceTests: findTests(root, []).length,
+    ...(pageObjects.length > 0 ? { pageObjects } : {}),
+    ...(helpers.length > 0 ? { helpers } : {}),
   };
 }
