@@ -271,6 +271,122 @@ Verified with --repeat-each=5: 30 runs, 30 passed, 0 failed, 0 skipped, 0 flaky.
 
 The same folder run with `--from selenium-python` or `--from selenium-java` also converts 6 files with nothing blocked, and `verify` gives 30 passed of 30 runs for each. The skipped files in the run above are the Selenium files, which `--from cypress-js` leaves out.
 
+### Selenium Page Object
+
+This run converts one Selenium Java file that uses a page object, then runs the spec. Source, `fixtures/saucedemo/cases/login-page-object/selenium-java/LoginPageObjectTest.java`:
+
+```java
+package com.sprintsynergy.fixtures.saucedemo;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.openqa.selenium.By;
+import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.chrome.ChromeDriver;
+
+class LoginPage {
+    private WebDriver driver;
+
+    LoginPage(WebDriver driver) {
+        this.driver = driver;
+    }
+
+    void login(String user, String password) {
+        driver.findElement(By.id("user-name")).sendKeys(user);
+        driver.findElement(By.cssSelector("[data-test=\"password\"]")).sendKeys(password);
+        driver.findElement(By.id("login-button")).click();
+    }
+}
+
+class LoginPageObjectTest {
+    private WebDriver driver;
+
+    @BeforeEach
+    void setUp() {
+        driver = new ChromeDriver();
+        driver.get("https://www.saucedemo.com/");
+    }
+
+    @AfterEach
+    void tearDown() {
+        driver.quit();
+    }
+
+    @Test
+    void logsInWithThePageObject() {
+        LoginPage loginPage = new LoginPage(driver);
+        loginPage.login("standard_user", "secret_sauce");
+        assertTrue(driver.getCurrentUrl().contains("/inventory.html"));
+        assertEquals("Products", driver.findElement(By.cssSelector("[data-test=\"title\"]")).getText());
+    }
+}
+```
+
+```sh
+npx playwright-migrate migrate fixtures/saucedemo/cases/login-page-object/selenium-java/LoginPageObjectTest.java --out .demo/selenium-page
+```
+
+```text
+Wrote .demo/selenium-page/LoginPageObjectTest.spec.ts
+Wrote .demo/selenium-page/migration-report.json
+Wrote .demo/selenium-page/migration-report.md
+LoginPageObjectTest.java: converted, 1 test(s), INFO 5, WARN 0, BLOCK 0
+```
+
+The written `LoginPageObjectTest.spec.ts`:
+
+```ts
+// Migrated from: LoginPageObjectTest.java
+import { test, expect, type Page } from '@playwright/test';
+
+class LoginPage {
+  constructor(private readonly page: Page) {}
+
+  async login(user: string, password: string): Promise<void> {
+    await this.page.locator('#user-name').fill(user);
+    await this.page.locator('[data-test="password"]').fill(password);
+    await this.page.locator('#login-button').click();
+  }
+}
+
+test.describe('LoginPageObjectTest', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('https://www.saucedemo.com/');
+  });
+
+  test('logsInWithThePageObject', async ({ page }) => {
+    const loginPage = new LoginPage(page);
+    await loginPage.login('standard_user', 'secret_sauce');
+    await expect(page).toHaveURL(/\/inventory\.html/);
+    await expect(page.locator('[data-test="title"]')).toHaveText('Products');
+  });
+});
+```
+
+`verify` needs the `playwright.config.ts` from a folder run, so the same file was converted as a folder and run once:
+
+```sh
+npx playwright-migrate migrate fixtures/saucedemo/cases/login-page-object/selenium-java --out .demo/selenium-page-folder
+npx playwright-migrate verify .demo/selenium-page-folder --repeat-each 1
+```
+
+```text
+Wrote .demo/selenium-page-folder/LoginPageObjectTest.spec.ts
+Wrote .demo/selenium-page-folder/migration-report.json
+Wrote .demo/selenium-page-folder/migration-report.md
+Wrote .demo/selenium-page-folder/playwright.config.ts
+LoginPageObjectTest.java: converted, 1 test(s), INFO 5, WARN 0, BLOCK 0
+Files: 1 (converted 1, with warnings 0, blocked 0), skipped 0. Exit code 0.
+Running Playwright in .demo/selenium-page-folder with --repeat-each=1 and retries 0.
+LoginPageObjectTest.spec.ts: 1 passed, 0 failed, 0 skipped of 1 runs
+Updated .demo/selenium-page-folder/migration-report.json and .demo/selenium-page-folder/migration-report.md
+Verified with --repeat-each=1: 1 runs, 1 passed, 0 failed, 0 skipped, 0 flaky.
+```
+
 ## Library Use
 
 The package also exports its API, with type declarations:
