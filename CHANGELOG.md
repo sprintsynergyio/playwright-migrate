@@ -15,7 +15,7 @@ All notable changes to `@sprintsynergy/playwright-migrate` are listed here. The 
 
 ### Fixed
 
-- The README and `package.json` links that this publish ships. They use `github.com/sprintsynergyio/playwright-migrate`, `https://x.com/sprintsynergyio` and `https://linkedin.com/in/sardar-usman`. The 0.1.0 package on npm still records the previous repository URL.
+- The README and `package.json` links that this publish ships. They use `github.com/sprintsynergyio/playwright-migrate`, `https://x.com/sprintsynergyhq` and `https://linkedin.com/in/sardar-usman`. The 0.1.0 package on npm still records the previous repository URL.
 
 ## 0.1.0
 
