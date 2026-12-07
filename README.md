@@ -358,12 +358,12 @@ MIT. See [LICENSE](LICENSE).
 
 ---
 
-Built by SprintSynergy (https://sprintsynergy.com) and maintained by [Muhammad Usman](https://linkedin.com/in/sdet-muhammadusman).
+Built by SprintSynergy (https://sprintsynergy.com) and maintained by [Muhammad Usman](https://linkedin.com/in/sardar-usman).
 
 ---
 
 <p align="center">
   <strong>Built by <a href="https://sprintsynergy.com">SprintSynergy</a></strong><br/>
   <sub>SprintSynergy is an AI-based QA automation company: AI testing agents plus our QA team.</sub><br/>
-  <sub>Maintained by <a href="https://linkedin.com/in/sdet-muhammadusman">Muhammad Usman</a>.</sub>
+  <sub>Maintained by <a href="https://linkedin.com/in/sardar-usman">Muhammad Usman</a>.</sub>
 </p>
