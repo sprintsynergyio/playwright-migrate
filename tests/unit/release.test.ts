@@ -95,4 +95,21 @@ describe('release', () => {
     expect(readme).toContain('npm install -D @sprintsynergy/playwright-migrate');
     expect(readme).not.toContain('not published yet');
   });
+
+  it('ships no links to the old GitHub org or the old LinkedIn profile', () => {
+    const files = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE'];
+    const banned = ['sprintsynergyhq', 'sdet-muhammadusman'];
+    for (const file of files) {
+      const text = readFileSync(file, 'utf8');
+      for (const word of banned) {
+        expect(text, `${file} contains ${word}`).not.toContain(word);
+      }
+    }
+    expect(pkg.repository?.url).toBe(REPOSITORY_URL);
+    expect(readFileSync('package.json', 'utf8')).toContain(
+      'https://github.com/sprintsynergyio/playwright-migrate',
+    );
+    expect(readFileSync('README.md', 'utf8')).toContain('https://linkedin.com/in/sardar-usman');
+    expect(readFileSync('README.md', 'utf8')).toContain('https://x.com/sprintsynergyio');
+  });
 });
