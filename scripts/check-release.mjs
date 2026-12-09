@@ -29,8 +29,10 @@ export function releaseProblems({ tag, pkg, changelog }) {
   if (pkg.repository?.url !== REPOSITORY_URL) {
     problems.push(`package.json repository.url must be ${REPOSITORY_URL} for provenance.`);
   }
-  const lines = changelog.split('\n');
-  if (!lines.includes(`## ${version}`)) {
+  // "## 0.2.1" or "## 0.2.1 - 2026-12-09". A placeholder date does not count.
+  const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const heading = new RegExp(`^## ${escaped}(?: - \\d{4}-\\d{2}-\\d{2})?$`);
+  if (!changelog.split('\n').some((line) => heading.test(line))) {
     problems.push(`CHANGELOG.md has no "## ${version}" heading.`);
   }
   return problems;

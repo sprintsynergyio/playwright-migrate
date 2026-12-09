@@ -6,11 +6,11 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "esModuleInterop": true,
-    "skipLibCheck": true,
+    "skipLibCheck": false,
     "resolveJsonModule": true,
     "allowJs": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node", "emscripten"]
   },
   "include": [
     "src/**/*.ts",

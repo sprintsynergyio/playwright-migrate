@@ -85,7 +85,7 @@ npx playwright-migrate verify playwright-migrated
 
 ## Status
 
-Version 0.2.0. `detect` names Cypress JS, Cypress TypeScript, Selenium JavaScript, Selenium Python and Selenium Java. `migrate` converts one of those files, or every supported file under a folder, and `verify` runs the converted specs and records the results. See [CHANGELOG.md](CHANGELOG.md).
+Version 0.2.1. `detect` names Cypress JS, Cypress TypeScript, Selenium JavaScript, Selenium Python and Selenium Java. `migrate` converts one of those files, or every supported file under a folder, and `verify` runs the converted specs and records the results. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Sources And Target
 
