@@ -2,6 +2,16 @@
 
 All notable changes to `@sprintsynergy/playwright-migrate` are listed here. The project follows [Semantic Versioning](https://semver.org). Until 1.0, a minor version can change the command line options and the library API.
 
+## 0.2.1 - 2026-12-09
+
+### Fixed
+
+- Typecheck checks the declaration files of dependencies. `web-tree-sitter` names `EmscriptenModule` and does not ship that type. `@types/emscripten` is a dev dependency, and `skipLibCheck` is false.
+
+### Security
+
+- The CI workflow pins `actions/checkout` (v4.4.0), `actions/setup-node` (v4.4.0) and `actions/upload-artifact` (v4.6.2) to commit SHAs. The release workflow already pins its actions the same way.
+
 ## 0.2.0
 
 ### Added
